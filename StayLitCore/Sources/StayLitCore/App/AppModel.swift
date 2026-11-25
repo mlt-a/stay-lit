@@ -24,7 +24,7 @@ public final class AppModel {
     /// `nil` until the first check ends.
     public private(set) var authorization: AuthorizationStatus?
     public private(set) var launchAtLogin: LaunchAtLoginStatus
-    /// How long the next block lasts, and the one in progress when a deadline is armed.
+    /// How long the next block lasts, and the one in progress.
     public private(set) var blockDuration: BlockDuration
     /// The "Battery guard" setting.
     public private(set) var isBatteryGuardEnabled: Bool
@@ -59,8 +59,20 @@ public final class AppModel {
     /// `dismissError()` when it is the error shown: dismissing another error leaves it, still unseen.
     public private(set) var screenLockError: AppModelError?
 
-    /// When the app allows sleep again by itself. `nil` when no timer runs. Memory only.
+    /// When the app allows sleep again by itself. `nil` when no timer runs: sleep is allowed,
+    /// the duration is infinite, or the lid is open. The countdown runs while the lid is closed
+    /// and starts over from the full duration at each close. A Mac without a lid counts from the
+    /// block. Memory only.
     public var restoreDeadline: Date? { restoreTimer.deadline }
+
+    /// The duration that starts counting at the next lid close. `nil` when nothing will start:
+    /// sleep is allowed, the duration is "until turned off", a deadline is already armed, the
+    /// timer restore failed, there is no usable rule, or the app is quitting.
+    public var countdownOnClose: BlockDuration? {
+        guard isSleepDisabled, restoreTimer.deadline == nil, !failedRestoreKinds.contains(.timer),
+              timerInterval != nil else { return nil }
+        return blockDuration
+    }
 
     /// The failure to show. An action error wins: the user asked for that action.
     public var error: AppModelError? { actionError ?? refreshError ?? screenLockError }
@@ -270,7 +282,7 @@ public final class AppModel {
         guard pendingOperations == 0 else {
             // The last known state stands in for a reading: the queue is busy. The lid run is left
             // to the queue.
-            if isSleepDisabled { lockIfLidJustClosed(lidClosed: lid.isLidClosed(), sleepBlocked: true) }
+            if isSleepDisabled { applyLid(lidClosed: lid.isLidClosed(), sleepBlocked: true) }
             return
         }
         await serialized { [self] in
@@ -287,8 +299,8 @@ public final class AppModel {
     // MARK: Actions
 
     /// Blocks (`true`) or allows (`false`) sleep. A refused write shows the authorization
-    /// panel when the rule is not usable, and the error otherwise. Blocking arms the timer
-    /// for the chosen duration.
+    /// panel when the rule is not usable, and the error otherwise. Blocking starts the timer
+    /// (see `restoreDeadline`).
     ///
     /// Blocking is refused, without a word, while `sleepControl` is `.blockedByBatteryGuard` or
     /// `.blockedByTemperatureGuard`: the caller reads the reason there.
@@ -316,15 +328,14 @@ public final class AppModel {
         if disabled { await restoreSleepIfAGuardApplies() }
     }
 
-    /// Chooses how long the next block lasts. While sleep is blocked, the timer restarts from
-    /// now for the new duration (or stops for "until turned off"); sleep itself is not touched.
-    /// Nothing is armed while sleep is allowed.
+    /// Chooses how long the next block lasts. While sleep is blocked, the timer restarts for the
+    /// new duration (see `restoreDeadline`). Sleep itself is not touched.
     public func setBlockDuration(_ duration: BlockDuration) {
         guard duration != blockDuration else { return }
         allowAutomaticRestoresAgain()
         update(\.blockDuration, to: duration)
         onBlockDurationChange(duration)
-        if isSleepDisabled { armTimer() }
+        if isSleepDisabled { syncTimerWithLid(lidClosed: lid.isLidClosed(), sleepBlocked: true, restart: true) }
     }
 
     public func installAuthorization() async {
@@ -516,7 +527,13 @@ public final class AppModel {
         if let lidClosed {
             keep(lidRunTracker.record(lidClosed: lidClosed, sleepBlocked: sleepBlocked, at: timeSource.now))
         }
+        applyLid(lidClosed: lidClosed, sleepBlocked: sleepBlocked)
+    }
+
+    /// The one entry for a lid reading (`nil`: none), from the queue and from the busy path.
+    private func applyLid(lidClosed: Bool?, sleepBlocked: Bool) {
         lockIfLidJustClosed(lidClosed: lidClosed, sleepBlocked: sleepBlocked)
+        syncTimerWithLid(lidClosed: lidClosed, sleepBlocked: sleepBlocked)
     }
 
     /// The one place that writes `lidWasClosed`. Only a lid seen open and then closed, with sleep
@@ -581,13 +598,13 @@ public final class AppModel {
         }
     }
 
-    /// Writes the block and starts it: the Claude guard starts over and the timer runs for the
-    /// chosen duration. Shared by the user's switch and the block that comes back by itself.
+    /// Writes the block and starts it: the Claude guard starts over and the timer starts (see
+    /// `restoreDeadline`). Shared by the user's switch and the block that comes back by itself.
     private func blockSleep() async throws {
         try await sleepController.setSleepDisabled(true)
         // A new block: what the Claude guard saw during the last one does not count.
         claudeTracker.reset()
-        armTimer()
+        syncTimerWithLid(lidClosed: lid.isLidClosed(), sleepBlocked: true, restart: true)
     }
 
     private func sleepNow() async throws {
@@ -599,11 +616,29 @@ public final class AppModel {
         }
     }
 
-    /// Starts the timer from now for `blockDuration`, replacing the running one, or stops it
-    /// for "until turned off". Nothing is armed once the app is quitting.
+    /// Brings the timer in line with the lid. Both refresh paths read the lid and one of them may
+    /// consume the close, so the rule is state-based, not transition-based. `restart` replaces a
+    /// running timer. `nil` is no reading: nothing changes.
+    private func syncTimerWithLid(lidClosed: Bool?, sleepBlocked: Bool, restart: Bool = false) {
+        guard sleepBlocked, let lidClosed else { return }
+        let countsDown = lidClosed || !lid.hasLid
+        if restart || !countsDown { restoreTimer.disarm() }
+        // A timer restore that failed is not tried again until the user acts: no new countdown.
+        if countsDown, restoreTimer.deadline == nil, !failedRestoreKinds.contains(.timer) { armTimer() }
+    }
+
+    /// How long a timer would run now. `nil` for "until turned off", without a usable rule, or once
+    /// the app is quitting. Shared by `armTimer` and `countdownOnClose` so they cannot drift.
+    private var timerInterval: Duration? {
+        guard quitting == nil, authorization != .notAuthorized else { return nil }
+        return blockDuration.interval
+    }
+
+    /// Starts the timer from now for `blockDuration`, replacing the running one. Nothing starts for
+    /// "until turned off", without a usable rule, or once the app is quitting.
     private func armTimer() {
-        guard quitting == nil else { return }
-        restoreTimer.arm(for: blockDuration.interval) { [weak self] deadline in
+        guard let interval = timerInterval else { return }
+        restoreTimer.arm(for: interval) { [weak self] deadline in
             guard let self else { return }
             // A timer restarted or stopped since has another deadline, or none.
             await restoreSleepAutomatically([{ self.restoreTimer.deadline == deadline ? .timer : nil }])

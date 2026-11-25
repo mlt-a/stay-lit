@@ -28,25 +28,11 @@ struct DurationPicker: View {
         .accessibilityIdentifier("durationPicker")
     }
 
-    /// Short, so four segments fit beside the title.
     @ViewBuilder private func segment(_ duration: BlockDuration) -> some View {
-        switch duration {
-        case .untilTurnedOff: Image(systemName: "infinity")
-        case .oneHour: Text("1 h")
-        case .twoHours: Text("2 h")
-        case .fourHours: Text("4 h")
-        }
-    }
-}
-
-private extension BlockDuration {
-    /// What VoiceOver reads.
-    var spokenLabel: String {
-        switch self {
-        case .untilTurnedOff: "Until turned off"
-        case .oneHour: "1 hour"
-        case .twoHours: "2 hours"
-        case .fourHours: "4 hours"
+        if let label = duration.shortLabel {
+            Text(label)
+        } else {
+            Image(systemName: "infinity")
         }
     }
 }

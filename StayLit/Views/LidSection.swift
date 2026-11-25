@@ -34,7 +34,7 @@ struct LidSection: View {
                     GuardBlockLine(sleepControl: model.sleepControl)
                     AgentsLine(summary: model.claudeSessions.summary(isSleepBlocked: model.isSleepDisabled))
                     if model.isSleepDisabled {
-                        SleepDetail(restoreDeadline: model.restoreDeadline)
+                        SleepDetail(restoreDeadline: model.restoreDeadline, countdownOnClose: model.countdownOnClose)
                     }
                 }
             }
@@ -136,6 +136,7 @@ private struct AgentsLine: View {
 /// Shown while sleep is blocked: the lock on close, and how long the block lasts.
 private struct SleepDetail: View {
     let restoreDeadline: Date?
+    let countdownOnClose: BlockDuration?
 
     var body: some View {
         Group {
@@ -143,6 +144,10 @@ private struct SleepDetail: View {
             if let restoreDeadline {
                 let now = Date.now
                 Text("Locks on close. Sleeps again in \(Text(timerInterval: now...max(now, restoreDeadline), countsDown: true))")
+            } else if let duration = countdownOnClose, let label = duration.shortLabel {
+                // Lid open: the countdown starts at the next close.
+                Text("Locks on close. Sleeps \(label) after.")
+                    .accessibilityLabel("Locks on close. Sleeps again \(duration.spokenLabel) after the lid closes.")
             } else {
                 Text("Locks on close. Until you turn it off.")
             }

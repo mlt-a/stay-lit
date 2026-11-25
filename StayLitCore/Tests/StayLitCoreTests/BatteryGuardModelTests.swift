@@ -8,13 +8,14 @@ private struct Rig {
     let system: FakeSystem
     let power: FakePowerMonitor
     let notifier = FakeSleepRestoreNotifier()
+    let lid = FakeLidReader(isClosed: true)
     let time = ManualTimeSource()
     let model: AppModel
 
     init(sleepDisabled: Bool = false, battery: PowerState? = .onBattery(50), guardEnabled: Bool = true) {
         system = FakeSystem(sleepDisabled: sleepDisabled, authorized: true)
         power = FakePowerMonitor(battery)
-        model = makeModel(system, power: power, notifier: notifier, batteryGuardEnabled: guardEnabled, time: time)
+        model = makeModel(system, power: power, lid: lid, notifier: notifier, batteryGuardEnabled: guardEnabled, time: time)
     }
 
     /// Starts watching and waits for the first reading to end.

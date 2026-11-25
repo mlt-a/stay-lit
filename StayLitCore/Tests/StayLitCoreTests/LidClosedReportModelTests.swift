@@ -182,6 +182,8 @@ struct LidClosedReportModelTests {
         await rig.openTheLid()
         #expect(rig.model.lastLidClosedReport != nil)
 
+        // Closed again with no reading between: the timer starts, no run does.
+        rig.lid.isClosed = true
         rig.model.setBlockDuration(.oneHour)
         await rig.time.waitForSleeper()
         rig.time.advance(by: .seconds(3600))
