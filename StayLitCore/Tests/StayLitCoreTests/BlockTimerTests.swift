@@ -2,16 +2,28 @@ import Foundation
 import Testing
 @testable import StayLitCore
 
+/// The countdown runs while the lid is closed: the lid starts closed unless a test says otherwise.
+private struct Rig {
+    let system = FakeSystem(authorized: true)
+    let time = ManualTimeSource()
+    let lid: FakeLidReader
+    let model: AppModel
+
+    @MainActor
+    init(lidClosed: Bool = true, blockDuration: BlockDuration = .untilTurnedOff, hasLid: Bool = true) {
+        lid = FakeLidReader(isClosed: lidClosed, hasLid: hasLid)
+        model = makeModel(system, lid: lid, blockDuration: blockDuration, time: time)
+    }
+}
+
 @MainActor
 struct BlockTimerTests {
     private let hour = Duration.seconds(3600)
 
     @Test func theDeadlineAllowsSleepAgain() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         let start = time.now
-        model.setBlockDuration(.oneHour)
 
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
@@ -33,20 +45,17 @@ struct BlockTimerTests {
     }
 
     @Test func untilTurnedOffArmsNothing() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
+        let rig = Rig()
 
-        await model.setSleepDisabled(true)
+        await rig.model.setSleepDisabled(true)
 
-        #expect(model.restoreDeadline == nil)
-        #expect(time.sleeperCount == 0)
+        #expect(rig.model.restoreDeadline == nil)
+        #expect(rig.time.sleeperCount == 0)
     }
 
     @Test func aFiniteDurationChosenWhileSleepIsAllowedArmsNothingUntilTheBlock() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
+        let rig = Rig()
+        let (time, model) = (rig.time, rig.model)
 
         model.setBlockDuration(.fourHours)
         await model.refresh()
@@ -60,11 +69,151 @@ struct BlockTimerTests {
         #expect(time.sleeperCount == 1)
     }
 
+    // MARK: The countdown follows the lid
+
+    @Test func theCountdownStartsAtEachCloseAndStopsAtEachOpen() async {
+        let rig = Rig(lidClosed: false, blockDuration: .oneHour)
+        let (time, lid, model) = (rig.time, rig.lid, rig.model)
+
+        await model.setSleepDisabled(true)
+        await model.refresh()
+        #expect(model.isSleepDisabled)
+        #expect(model.restoreDeadline == nil)
+        #expect(time.sleeperCount == 0)
+
+        // The wait was long: the countdown starts at the close, not before.
+        time.advance(by: hour * 3)
+        lid.isClosed = true
+        await model.refresh()
+        #expect(model.restoreDeadline == time.now.addingTimeInterval(3600))
+        await time.waitForSleeper()
+
+        time.advance(by: .seconds(1800))
+        lid.isClosed = false
+        await model.refresh()
+        #expect(model.restoreDeadline == nil)
+        #expect(time.sleeperCount == 0)
+
+        // Closed again: the full hour, not what was left of it.
+        time.advance(by: .seconds(600))
+        lid.isClosed = true
+        await model.refresh()
+        #expect(model.restoreDeadline == time.now.addingTimeInterval(3600))
+        await time.waitForSleeper()
+
+        time.advance(by: .seconds(3599))
+        await letQueuedWorkRun()
+        #expect(model.isSleepDisabled)
+        time.advance(by: .seconds(1))
+        await settle { !model.isSleepDisabled && !model.isBusy }
+        #expect(!model.isSleepDisabled)
+        #expect(model.lastAutomaticRestore == .timer)
+    }
+
+    @Test func theBusyPathFollowsTheLidToo() async {
+        let rig = Rig(lidClosed: false, blockDuration: .oneHour)
+        let (system, time, lid, model) = (rig.system, rig.time, rig.lid, rig.model)
+        await model.setSleepDisabled(true)
+        await model.refresh()
+
+        // An operation holds the queue: the periodic refresh only reads the lid.
+        let gate = Gate()
+        system.withState { $0.readGate = gate }
+        let refresh = Task { await model.refresh() }
+        await gate.waitUntilArrived()
+        lid.isClosed = true
+        await model.refreshPeriodically()
+        #expect(model.restoreDeadline == time.now.addingTimeInterval(3600))
+
+        lid.isClosed = false
+        await model.refreshPeriodically()
+        #expect(model.restoreDeadline == nil)
+
+        await gate.open()
+        await refresh.value
+    }
+
+    @Test func changingTheDurationWithTheLidOpenArmsNothing() async {
+        let rig = Rig(lidClosed: false, blockDuration: .oneHour)
+        let (time, lid, model) = (rig.time, rig.lid, rig.model)
+        await model.setSleepDisabled(true)
+
+        model.setBlockDuration(.fourHours)
+
+        #expect(model.restoreDeadline == nil)
+        #expect(time.sleeperCount == 0)
+        lid.isClosed = true
+        await model.refresh()
+        #expect(model.restoreDeadline == time.now.addingTimeInterval(4 * 3600))
+    }
+
+    @Test func aMacWithoutALidCountsFromTheBlock() async {
+        let rig = Rig(lidClosed: false, blockDuration: .oneHour, hasLid: false)
+        let (time, model) = (rig.time, rig.model)
+
+        await model.setSleepDisabled(true)
+        #expect(model.restoreDeadline == time.now.addingTimeInterval(3600))
+        await time.waitForSleeper()
+
+        // Readings never reopen a lid that is not there.
+        time.advance(by: .seconds(600))
+        await model.refresh()
+        #expect(model.restoreDeadline != nil)
+
+        model.setBlockDuration(.twoHours)
+        #expect(model.restoreDeadline == time.now.addingTimeInterval(2 * 3600))
+    }
+
+    @Test func theCountdownDoesNotStartAfterAFailedResetOfTheTimer() async {
+        let failure = SleepControlError.commandFailed(command: "pmset", exitCode: 2, message: "boom")
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
+        await model.setSleepDisabled(true)
+        await time.waitForSleeper()
+        system.withState { $0.writeFailure = failure }
+        time.advance(by: hour)
+        await settle { model.actionError != nil && !model.isBusy && model.restoreDeadline == nil }
+
+        await model.refresh()
+
+        #expect(model.restoreDeadline == nil)
+        #expect(time.sleeperCount == 0)
+    }
+
+    @Test func theCountdownOnCloseIsKnownOnlyWhileOneCanStart() async {
+        let open = Rig(lidClosed: false, blockDuration: .oneHour)
+        #expect(open.model.countdownOnClose == nil)
+        await open.model.setSleepDisabled(true)
+        #expect(open.model.countdownOnClose == .oneHour)
+        open.lid.isClosed = true
+        await open.model.refresh()
+        #expect(open.model.restoreDeadline != nil)
+        #expect(open.model.countdownOnClose == nil)
+
+        let infinite = Rig(lidClosed: false)
+        await infinite.model.setSleepDisabled(true)
+        #expect(infinite.model.countdownOnClose == nil)
+    }
+
+    @Test func noCountdownOnCloseAfterAFailedResetOfTheTimer() async {
+        let failure = SleepControlError.commandFailed(command: "pmset", exitCode: 2, message: "boom")
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
+        await model.setSleepDisabled(true)
+        await time.waitForSleeper()
+        system.withState { $0.writeFailure = failure }
+        time.advance(by: hour)
+        await settle { model.actionError != nil && !model.isBusy && model.restoreDeadline == nil }
+
+        #expect(model.isSleepDisabled)
+        #expect(model.countdownOnClose == nil)
+    }
+
+    // MARK: Other ways the timer ends
+
     @Test func turningSleepBackOnCancelsTheTimer() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
@@ -78,10 +227,8 @@ struct BlockTimerTests {
     }
 
     @Test func aChangeMadeOutsideTheAppCancelsTheTimerAtTheNextRefresh() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
@@ -96,10 +243,8 @@ struct BlockTimerTests {
     }
 
     @Test func losingTheAuthorizationCancelsTheTimer() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
@@ -113,10 +258,8 @@ struct BlockTimerTests {
     }
 
     @Test func removingTheAuthorizationCancelsTheTimer() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (time, model) = (rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
@@ -127,10 +270,8 @@ struct BlockTimerTests {
     }
 
     @Test func changingTheDurationWhileBlockedRestartsThenRemovesTheTimer() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
@@ -155,10 +296,8 @@ struct BlockTimerTests {
     }
 
     @Test func choosingUntilTurnedOffWhileBlockedRemovesTheTimer() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
@@ -174,10 +313,8 @@ struct BlockTimerTests {
     }
 
     @Test func aResetQueuedBehindAnOperationIsIgnoredWhenTheTimerWasRestarted() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
@@ -203,10 +340,8 @@ struct BlockTimerTests {
     }
 
     @Test func aStaleDeadlineLeavesTheErrorAndTheBusyStateAlone() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
         system.withState { $0.installFailure = AuthorizationError.scriptFailed(exitCode: 1, message: "boom") }
@@ -227,10 +362,8 @@ struct BlockTimerTests {
 
     @Test func aFailedResetShowsAnActionErrorAndIsNotRetried() async {
         let failure = SleepControlError.commandFailed(command: "pmset", exitCode: 2, message: "boom")
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
         system.withState { $0.writeFailure = failure }
@@ -258,9 +391,9 @@ struct BlockTimerTests {
         let time = ManualTimeSource()
         let power = FakePowerMonitor(.onBattery(80))
         let notifier = FakeSleepRestoreNotifier()
-        let model = makeModel(system, power: power, notifier: notifier, time: time)
+        let lid = FakeLidReader(isClosed: true)
+        let model = makeModel(system, power: power, lid: lid, notifier: notifier, blockDuration: .oneHour, time: time)
         model.startMonitoring()
-        model.setBlockDuration(.oneHour)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
         #expect(model.lastAutomaticRestore == nil)
@@ -280,10 +413,8 @@ struct BlockTimerTests {
     }
 
     @Test func quittingCancelsTheTimerAndNothingRearmsIt() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
@@ -300,10 +431,8 @@ struct BlockTimerTests {
     }
 
     @Test func aToggleThatEndsAfterTheQuitDoesNotArmTheTimer() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, time: time)
-        model.setBlockDuration(.oneHour)
+        let rig = Rig(blockDuration: .oneHour)
+        let (system, time, model) = (rig.system, rig.time, rig.model)
         let gate = Gate()
         system.withState { $0.writeGate = gate }
 
@@ -339,17 +468,21 @@ struct BlockTimerTests {
         #expect(saved.values == [.fourHours, .untilTurnedOff])
     }
 
-    @Test func aRestoredDurationArmsTheTimerWhenSleepIsBlocked() async {
-        let system = FakeSystem(authorized: true)
-        let time = ManualTimeSource()
-        let model = makeModel(system, blockDuration: .twoHours, time: time)
-        let start = time.now
+    @Test func aRestoredDurationArmsTheTimerAtOnceWithTheLidClosed() async {
+        let rig = Rig(blockDuration: .twoHours)
+        let (time, model) = (rig.time, rig.model)
+        let deadline = time.now.addingTimeInterval(2 * 3600)
 
         await model.setSleepDisabled(true)
         await time.waitForSleeper()
 
-        #expect(model.restoreDeadline == start.addingTimeInterval(2 * 3600))
+        #expect(model.restoreDeadline == deadline)
         #expect(time.sleeperCount == 1)
+
+        // A refresh that keeps the lid closed keeps the deadline.
+        time.advance(by: .seconds(600))
+        await model.refresh()
+        #expect(model.restoreDeadline == deadline)
     }
 
     @Test func theRawValuesAreStable() {

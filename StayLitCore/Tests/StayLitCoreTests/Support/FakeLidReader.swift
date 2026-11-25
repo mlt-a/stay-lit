@@ -4,8 +4,11 @@
 final class FakeLidReader: LidReading, Sendable {
     private let closed: LockedValue<Bool>
 
-    init(isClosed: Bool = false) {
+    let hasLid: Bool
+
+    init(isClosed: Bool = false, hasLid: Bool = true) {
         closed = LockedValue(isClosed)
+        self.hasLid = hasLid
     }
 
     var isClosed: Bool {

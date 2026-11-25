@@ -9,6 +9,7 @@ private struct Rig {
     let system: FakeSystem
     let thermal: FakeThermalMonitor
     let notifier = FakeSleepRestoreNotifier()
+    let lid = FakeLidReader(isClosed: true)
     let time = ManualTimeSource()
     let model: AppModel
 
@@ -19,7 +20,7 @@ private struct Rig {
     ) {
         system = FakeSystem(sleepDisabled: sleepDisabled, authorized: true)
         self.thermal = thermal
-        model = makeModel(system, thermal: thermal, notifier: notifier, temperatureGuardEnabled: guardEnabled, time: time)
+        model = makeModel(system, thermal: thermal, lid: lid, notifier: notifier, temperatureGuardEnabled: guardEnabled, time: time)
     }
 
     /// Starts watching and waits for the first reading to end.
