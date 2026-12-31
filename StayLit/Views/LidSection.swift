@@ -83,7 +83,7 @@ private struct GuardBlockLine: View {
     private var block: (kind: RestoreReason.Kind, text: String)? {
         switch sleepControl {
         case .blockedByBatteryGuard:
-            (.lowBattery, "Battery is low, so I can't stay lit. Plug me in, or turn off \"\(RestoreReason.Kind.lowBattery.settingTitle)\" below.")
+            (.lowBattery, "Battery is low, so I can't stay lit. Plug me in, or change \"\(RestoreReason.Kind.lowBattery.settingTitle)\" below.")
         case .blockedByTemperatureGuard:
             (.highTemperature, "I'm too hot to stay lit. Let me cool down, or turn off \"\(RestoreReason.Kind.highTemperature.settingTitle)\" below.")
         case .available, .busy, .authorizationUnknown:

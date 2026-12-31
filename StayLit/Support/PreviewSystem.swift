@@ -71,6 +71,8 @@ final class DemoMac {
             notifier: system,
             isBatteryGuardEnabled: true,
             onBatteryGuardChange: { _ in },
+            batteryThreshold: .standard,
+            onBatteryThresholdChange: { _ in },
             isTemperatureGuardEnabled: true,
             onTemperatureGuardChange: { _ in },
             isClaudeGuardEnabled: state == .litAgents || state == .asleepAgents,

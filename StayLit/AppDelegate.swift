@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Where the "Battery guard" setting lives between launches. Missing means on.
     private static let batteryGuardKey = "batteryGuardEnabled"
+    /// Where the charge at which the battery guard acts lives between launches, in percent. Missing or unknown means the standard one.
+    private static let batteryThresholdKey = "batteryThreshold"
     /// Where the "Temperature guard" setting lives between launches. Missing means on.
     private static let temperatureGuardKey = "temperatureGuardEnabled"
     /// Where the "Claude guard" setting lives between launches. Missing means off: it puts the Mac to sleep.
@@ -63,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 UserDefaults.standard.set(enabled, forKey: Self.batteryGuardKey)
                 // Asked when the user turns the guard on, and when the window opens with it on.
                 if enabled { notifier.requestPermission() }
+            },
+            batteryThreshold: BatteryThreshold(rawValue: UserDefaults.standard.integer(forKey: Self.batteryThresholdKey)) ?? .standard,
+            onBatteryThresholdChange: { threshold in
+                UserDefaults.standard.set(threshold.rawValue, forKey: Self.batteryThresholdKey)
             },
             isTemperatureGuardEnabled: UserDefaults.standard.object(forKey: Self.temperatureGuardKey) as? Bool ?? true,
             onTemperatureGuardChange: { enabled in

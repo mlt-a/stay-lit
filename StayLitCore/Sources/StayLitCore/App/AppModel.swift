@@ -28,9 +28,11 @@ public final class AppModel {
     public private(set) var blockDuration: BlockDuration
     /// The "Battery guard" setting.
     public private(set) var isBatteryGuardEnabled: Bool
+    /// The charge at or below which the battery guard acts.
+    public private(set) var batteryThreshold: BatteryThreshold
     /// The Mac has a battery: the guard setting only makes sense then.
     public private(set) var hasBattery: Bool
-    /// The Mac runs on battery, at or below `BatteryGuard.threshold`.
+    /// The Mac runs on battery, at or below `batteryThreshold`.
     public private(set) var isBatteryLow: Bool
     /// The "Temperature guard" setting.
     public private(set) var isTemperatureGuardEnabled: Bool
@@ -120,6 +122,7 @@ public final class AppModel {
     @ObservationIgnored private let notifier: any SleepRestoreNotifying
     @ObservationIgnored private let onBlockDurationChange: @MainActor (BlockDuration) -> Void
     @ObservationIgnored private let onBatteryGuardChange: @MainActor (Bool) -> Void
+    @ObservationIgnored private let onBatteryThresholdChange: @MainActor (BatteryThreshold) -> Void
     @ObservationIgnored private let onTemperatureGuardChange: @MainActor (Bool) -> Void
     @ObservationIgnored private let onClaudeGuardChange: @MainActor (Bool) -> Void
     @ObservationIgnored private let timeSource: any TimeSource
@@ -155,10 +158,9 @@ public final class AppModel {
     @ObservationIgnored private var quitting: Task<Void, Never>?
     private var pendingActions = 0
 
-    /// `blockDuration`, `isBatteryGuardEnabled`, `isTemperatureGuardEnabled` and
-    /// `isClaudeGuardEnabled` are the stored settings; `onBlockDurationChange`,
-    /// `onBatteryGuardChange`, `onTemperatureGuardChange` and `onClaudeGuardChange` store the
-    /// user's new choice. The model keeps no storage of its own.
+    /// `blockDuration`, `isBatteryGuardEnabled`, `batteryThreshold`, `isTemperatureGuardEnabled`
+    /// and `isClaudeGuardEnabled` are the stored settings; the matching `on…Change` closures
+    /// store the user's new choice. The model keeps no storage of its own.
     /// `timeSource` is also the clock of the Claude guard.
     public init(
         sleepController: any SleepControlling,
@@ -174,6 +176,8 @@ public final class AppModel {
         notifier: any SleepRestoreNotifying,
         isBatteryGuardEnabled: Bool,
         onBatteryGuardChange: @escaping @MainActor (Bool) -> Void,
+        batteryThreshold: BatteryThreshold,
+        onBatteryThresholdChange: @escaping @MainActor (BatteryThreshold) -> Void,
         isTemperatureGuardEnabled: Bool,
         onTemperatureGuardChange: @escaping @MainActor (Bool) -> Void,
         isClaudeGuardEnabled: Bool,
@@ -196,6 +200,7 @@ public final class AppModel {
         self.notifier = notifier
         self.onBlockDurationChange = onBlockDurationChange
         self.onBatteryGuardChange = onBatteryGuardChange
+        self.onBatteryThresholdChange = onBatteryThresholdChange
         self.onTemperatureGuardChange = onTemperatureGuardChange
         self.onClaudeGuardChange = onClaudeGuardChange
         self.timeSource = timeSource
@@ -204,10 +209,11 @@ public final class AppModel {
         self.launchAtLogin = launchAtLogin.status
         self.blockDuration = blockDuration
         self.isBatteryGuardEnabled = isBatteryGuardEnabled
+        self.batteryThreshold = batteryThreshold
         let power = powerMonitor.state
         self.power = power
         self.hasBattery = power != nil
-        self.isBatteryLow = BatteryGuard.isLow(power)
+        self.isBatteryLow = BatteryGuard.isLow(power, threshold: batteryThreshold)
         self.isTemperatureGuardEnabled = isTemperatureGuardEnabled
         self.isTooHot = TemperatureGuard.isTooHot(thermalMonitor.state)
         self.isClaudeGuardEnabled = isClaudeGuardEnabled
@@ -387,6 +393,18 @@ public final class AppModel {
             guard enabled != isBatteryGuardEnabled else { return }
             isBatteryGuardEnabled = enabled
             onBatteryGuardChange(enabled)
+        }
+        await restoreSleepIfBatteryLow()
+    }
+
+    /// Chooses when the battery guard acts and hands the choice to `onBatteryThresholdChange`.
+    /// Acts at once when the battery is already at or below the new threshold with sleep blocked.
+    public func setBatteryThreshold(_ threshold: BatteryThreshold) async {
+        // A menu can send the current choice again: that is no change, so the last restore stays.
+        await perform(changesSleepOrGuard: true, if: { [self] in threshold != batteryThreshold }) { [self] in
+            batteryThreshold = threshold
+            updatePower(power)
+            onBatteryThresholdChange(threshold)
         }
         await restoreSleepIfBatteryLow()
     }
@@ -663,7 +681,7 @@ public final class AppModel {
         await restoreSleepAutomatically([lowBatteryReason, highTemperatureReason, claudeFinishedReason])
     }
 
-    /// Called after every power event and change of the battery guard.
+    /// Called after every power event and change of the battery guard or its threshold.
     private func restoreSleepIfBatteryLow() async {
         await restoreSleepAutomatically([lowBatteryReason])
     }
@@ -723,7 +741,7 @@ public final class AppModel {
     private func updatePower(_ power: PowerState?) {
         self.power = power
         update(\.hasBattery, to: power != nil)
-        update(\.isBatteryLow, to: BatteryGuard.isLow(power))
+        update(\.isBatteryLow, to: BatteryGuard.isLow(power, threshold: batteryThreshold))
     }
 
     /// News of a low battery is stale once the Mac no longer runs on it.
