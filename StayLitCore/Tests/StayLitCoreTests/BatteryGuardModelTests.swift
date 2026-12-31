@@ -282,6 +282,57 @@ struct BatteryGuardModelTests {
         #expect(makeModel(batteryGuardEnabled: true).isBatteryGuardEnabled)
     }
 
+    // MARK: The threshold
+
+    @Test func aLowerThresholdLetsTheBatteryRunFurther() async {
+        let system = FakeSystem(sleepDisabled: true, authorized: true)
+        let power = FakePowerMonitor(.onBattery(6))
+        let model = makeModel(system, power: power, batteryThreshold: .five)
+        model.startMonitoring()
+        await settle { model.authorization != nil && !model.isBusy }
+        #expect(model.isSleepDisabled)
+
+        power.send(.onBattery(5))
+        await settle { !model.isSleepDisabled && !model.isBusy }
+
+        #expect(!model.isSleepDisabled)
+        #expect(model.lastAutomaticRestore == .lowBattery(percent: 5))
+    }
+
+    @Test func raisingTheThresholdAboveTheChargeActsAtOnce() async {
+        var saved: [BatteryThreshold] = []
+        let model = makeModel(
+            FakeSystem(sleepDisabled: true, authorized: true), power: FakePowerMonitor(.onBattery(12)),
+            batteryThreshold: .ten, onBatteryThresholdChange: { saved.append($0) }
+        )
+        await model.refresh()
+        #expect(model.isSleepDisabled)
+
+        await model.setBatteryThreshold(.fifteen)
+
+        #expect(model.batteryThreshold == .fifteen)
+        #expect(saved == [.fifteen])
+        #expect(!model.isSleepDisabled)
+        #expect(model.lastAutomaticRestore == .lowBattery(percent: 12))
+
+        // Picking the same one again changes nothing: the notice stays.
+        await model.setBatteryThreshold(.fifteen)
+
+        #expect(saved == [.fifteen])
+        #expect(model.lastAutomaticRestore == .lowBattery(percent: 12))
+    }
+
+    @Test func loweringTheThresholdBelowTheChargeUnblocksTheSwitch() async {
+        let model = makeModel(FakeSystem(authorized: true), power: FakePowerMonitor(.onBattery(12)))
+        #expect(model.sleepControl == .blockedByBatteryGuard)
+
+        await model.setBatteryThreshold(.ten)
+        #expect(model.sleepControl == .available)
+
+        await model.setSleepDisabled(true)
+        #expect(model.isSleepDisabled)
+    }
+
     // MARK: Failure
 
     /// The guard fails once, with sleep still blocked.

@@ -29,7 +29,8 @@ struct SleepConditionsSection: View {
                     reported: reported,
                     isOn: model.isBatteryGuardEnabled,
                     isDisabled: model.isBusy,
-                    set: model.setBatteryGuardEnabled
+                    set: model.setBatteryGuardEnabled,
+                    thresholdPicker: BatteryThresholdPicker(model: model)
                 )
             }
             GuardRow(
@@ -57,15 +58,15 @@ extension RestoreReason.Kind {
         switch self {
         case .claudeFinished: "Claude Code is done"
         case .timer: "Time is up"
-        case .lowBattery: "Battery at \(BatteryGuard.threshold)% or less"
+        case .lowBattery: "Battery is low"
         case .highTemperature: "I get too hot"
         }
     }
 }
 
-/// The row of a guard: its switch and an optional caption. The row turns amber while the
-/// guard keeps sleep allowed; the message under the main switch says why. Its identifiers are
-/// `identifier` followed by `Caption` and `Toggle`.
+/// The row of a guard: its switch, an optional caption and, for the battery, its threshold. The
+/// row turns amber while the guard keeps sleep allowed; the message under the main switch says
+/// why. Its identifiers are `identifier` followed by `Caption` and `Toggle`.
 private struct GuardRow: View {
     let condition: RestoreReason.Kind
     var caption: String?
@@ -75,6 +76,7 @@ private struct GuardRow: View {
     let isOn: Bool
     let isDisabled: Bool
     let set: (Bool) async -> Void
+    var thresholdPicker: BatteryThresholdPicker?
 
     var body: some View {
         SettingRow(symbol: condition.symbol, isAlerted: isBlocking || reported == condition, title: Text(condition.settingTitle)) {
@@ -84,6 +86,7 @@ private struct GuardRow: View {
                     .accessibilityIdentifier("\(identifier)Caption")
             }
         } control: {
+            thresholdPicker
             SettingSwitch(
                 title: condition.settingTitle,
                 identifier: "\(identifier)Toggle",
