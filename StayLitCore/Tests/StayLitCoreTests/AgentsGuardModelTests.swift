@@ -137,7 +137,8 @@ struct AgentsGuardModelTests {
     }
 
     @Test func aDelayChangedDuringTheCountKeepsTheTimeAlreadyPassed() async {
-        let rig = Rig(delay: .twoHours)
+        var saved: [AgentsDoneDelay] = []
+        let rig = Rig(delay: .twoHours, onDelayChange: { saved.append($0) })
         await rig.model.startAndAwaitFirstReading()
         await rig.agentsStop()
         await rig.refresh(after: 3600)
@@ -146,6 +147,7 @@ struct AgentsGuardModelTests {
         await rig.refresh(after: 0)
 
         #expect(rig.model.agentsDoneDelay == .thirtyMinutes)
+        #expect(saved == [.thirtyMinutes])
         #expect(!rig.model.isSleepDisabled)
         #expect(rig.sleeper.sleepNowCount == 1)
     }

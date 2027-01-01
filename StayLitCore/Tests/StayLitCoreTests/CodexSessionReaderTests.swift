@@ -2,10 +2,9 @@ import Foundation
 import Testing
 @testable import StayLitCore
 
-/// One Codex session in a folder of its own, removed afterwards. Never touches the real `~/.codex`.
+/// One Codex session in a stand-in for `~/.codex`, which is never touched.
 private final class CodexFolder {
-    let url = FileManager.default.temporaryDirectory
-        .appending(path: "StayLitCodex-\(UUID().uuidString)", directoryHint: .isDirectory)
+    private let folder = TemporaryFolder()
     private var descriptors: [Int32] = []
 
     /// A UUIDv7: `0199a0000000` is its creation time in milliseconds.
@@ -13,20 +12,16 @@ private final class CodexFolder {
     private let created = Date(timeIntervalSince1970: Double(0x0199_a000_0000) / 1000)
 
     init() throws {
-        try FileManager.default.createDirectory(
-            at: url.appending(path: "thread-writer-locks"),
-            withIntermediateDirectories: true
-        )
+        try folder.create("thread-writer-locks")
     }
 
     deinit {
         descriptors.forEach { _ = close($0) }
-        try? FileManager.default.removeItem(at: url)
     }
 
     /// The lock file, held with a real `flock` as Codex holds it, unless `held` is false.
     func lock(held: Bool = true) throws {
-        let path = url.appending(path: "thread-writer-locks/\(thread).lock").path(percentEncoded: false)
+        let path = folder.url.appending(path: "thread-writer-locks/\(thread).lock").path(percentEncoded: false)
         let descriptor = open(path, O_CREAT | O_RDWR, 0o600)
         try #require(descriptor >= 0)
         descriptors.append(descriptor)
@@ -34,21 +29,19 @@ private final class CodexFolder {
     }
 
     /// The journal, in the folder of the local day `daysLater` after the creation of the thread.
-    func journal(_ lines: [String], daysLater: Int = 0) throws {
+    @discardableResult
+    func journal(_ lines: [String], daysLater: Int = 0) throws -> URL {
         let calendar = Calendar(identifier: .gregorian)
         let date = try #require(calendar.date(byAdding: .day, value: daysLater, to: created))
         let day = calendar.dateComponents([.year, .month, .day], from: date)
-        let folder = url.appending(path: String(format: "sessions/%04d/%02d/%02d", day.year!, day.month!, day.day!))
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try lines.map { $0 + "\n" }.joined().write(
-            to: folder.appending(path: "rollout-2025-01-01T00-00-00-\(thread).jsonl"),
-            atomically: true,
-            encoding: .utf8
-        )
+        let path = String(format: "sessions/%04d/%02d/%02d", day.year!, day.month!, day.day!)
+        let file = "\(path)/rollout-2025-01-01T00-00-00-\(thread).jsonl"
+        try folder.write(file, lines.map { $0 + "\n" }.joined())
+        return folder.url.appending(path: file)
     }
 
     func sessions() async -> AgentSessionCounts {
-        await CodexSessionReader(directory: url).sessions()
+        await CodexSessionReader(directory: folder.url).sessions()
     }
 }
 
@@ -89,8 +82,30 @@ struct CodexSessionReaderTests {
     @Test func aTurnLongerThanWhatIsReadWorks() async throws {
         let folder = try CodexFolder()
         try folder.lock()
-        let long = message(String(repeating: "a", count: 40_000))
+        let long = message(String(repeating: "a", count: 150_000))
         try folder.journal([event("task_started"), long, long])
+
+        #expect(await folder.sessions() == AgentSessionCounts(working: 1))
+    }
+
+    /// The line that ends a turn carries the whole last answer.
+    @Test func aTurnEndedByALongAnswerIsIdle() async throws {
+        let folder = try CodexFolder()
+        try folder.lock()
+        let answer = String(repeating: "a", count: 100_000)
+        try folder.journal([
+            event("task_started"),
+            #"{"type":"event_msg","payload":{"type":"task_complete","last_agent_message":"\#(answer)"}}"#,
+        ])
+
+        #expect(await folder.sessions() == .none)
+    }
+
+    @Test func aJournalThatCannotBeReadWorks() async throws {
+        let folder = try CodexFolder()
+        try folder.lock()
+        let journal = try folder.journal([event("task_complete")])
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: journal.path(percentEncoded: false))
 
         #expect(await folder.sessions() == AgentSessionCounts(working: 1))
     }
