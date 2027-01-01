@@ -22,6 +22,8 @@ func makeModel(
     onTemperatureGuardChange: @escaping @MainActor (Bool) -> Void = { _ in },
     agentsGuardEnabled: Bool = true,
     onAgentsGuardChange: @escaping @MainActor (Bool) -> Void = { _ in },
+    agentsDoneDelay: AgentsDoneDelay = .standard,
+    onAgentsDoneDelayChange: @escaping @MainActor (AgentsDoneDelay) -> Void = { _ in },
     blockDuration: BlockDuration = .untilTurnedOff,
     onBlockDurationChange: @escaping @MainActor (BlockDuration) -> Void = { _ in },
     time: ManualTimeSource = ManualTimeSource()
@@ -46,6 +48,8 @@ func makeModel(
         onTemperatureGuardChange: onTemperatureGuardChange,
         isAgentsGuardEnabled: agentsGuardEnabled,
         onAgentsGuardChange: onAgentsGuardChange,
+        agentsDoneDelay: agentsDoneDelay,
+        onAgentsDoneDelayChange: onAgentsDoneDelayChange,
         blockDuration: blockDuration,
         onBlockDurationChange: onBlockDurationChange,
         timeSource: time,

@@ -11,9 +11,9 @@ Under the hood it toggles `pmset -a disablesleep`. That needs root, so Stay Lit 
 - **One switch.** Blocks or allows sleep. "Close me. I stay lit." or "Close me and I sleep."
 - **Agent lights.** One light per Claude Code session: green while it works, amber while it waits for you. A warning shows if agents are working and the lid would put them to sleep.
 - **Lock on close.** Closing the lid while sleep is blocked locks the session. The Mac keeps running behind the lock screen.
-- **Sleep when Claude is done** (off by default). Once every session is idle and the lid is closed, the Mac goes to sleep: after 1 minute, or 10 minutes if a session waits for your answer.
+- **Sleep when agents are done** (off by default). Once every Claude Code session is idle and the lid is closed, the Mac goes to sleep after the delay you choose (1 min, 30 min, 1 h, 2 h or 4 h, 1 min by default), counted from the end of the last session's work. If a session waits for your answer, the delay is at least 10 minutes.
 - **Timer.** Until turned off, 1 h, 2 h or 4 h.
-- **Back on after sleep.** When Stay Lit allowed sleep by itself (Claude done, timer, battery, heat) and the Mac slept, it turns back on when you unlock the Mac. Low battery or heat: it waits until you plug in or the Mac cools down. Turning the switch off cancels it. After a low battery, plugging in turns it back on even if the Mac never slept.
+- **Back on after sleep.** When Stay Lit allowed sleep by itself (agents done, timer, battery, heat) and the Mac slept, it turns back on when you unlock the Mac. Low battery or heat: it waits until you plug in or the Mac cools down. Turning the switch off cancels it. After a low battery, plugging in turns it back on even if the Mac never slept.
 - **Guards.** Sleep comes back when the battery drops to the level you choose (5, 10, 15 or 20%, 20% by default) or when the Mac gets too hot. Both are on by default.
 - **Report.** After a lid-closed run, the window shows how long it lasted and why it stopped.
 - **Launch at login.**

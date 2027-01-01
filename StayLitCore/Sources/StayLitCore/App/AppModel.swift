@@ -40,6 +40,8 @@ public final class AppModel {
     public private(set) var isTooHot: Bool
     /// The "agents guard" setting.
     public private(set) var isAgentsGuardEnabled: Bool
+    /// How long after the last agent is done the agents guard acts.
+    public private(set) var agentsDoneDelay: AgentsDoneDelay
     /// Why the app last allowed sleep again by itself, while nothing happened since. Cleared when
     /// the user changes sleep, the duration or a guard, when a reading shows sleep blocked, and
     /// for `.lowBattery` when the Mac is no longer on battery. `.highTemperature` stays after the
@@ -125,6 +127,7 @@ public final class AppModel {
     @ObservationIgnored private let onBatteryThresholdChange: @MainActor (BatteryThreshold) -> Void
     @ObservationIgnored private let onTemperatureGuardChange: @MainActor (Bool) -> Void
     @ObservationIgnored private let onAgentsGuardChange: @MainActor (Bool) -> Void
+    @ObservationIgnored private let onAgentsDoneDelayChange: @MainActor (AgentsDoneDelay) -> Void
     @ObservationIgnored private let timeSource: any TimeSource
     @ObservationIgnored private let restoreTimer: RestoreTimer
     @ObservationIgnored private let refreshInterval: Duration
@@ -158,9 +161,9 @@ public final class AppModel {
     @ObservationIgnored private var quitting: Task<Void, Never>?
     private var pendingActions = 0
 
-    /// `blockDuration`, `isBatteryGuardEnabled`, `batteryThreshold`, `isTemperatureGuardEnabled`
-    /// and `isAgentsGuardEnabled` are the stored settings; the matching `on…Change` closures
-    /// store the user's new choice. The model keeps no storage of its own.
+    /// `blockDuration`, `isBatteryGuardEnabled`, `batteryThreshold`, `isTemperatureGuardEnabled`,
+    /// `isAgentsGuardEnabled` and `agentsDoneDelay` are the stored settings; the matching
+    /// `on…Change` closures store the user's new choice. The model keeps no storage of its own.
     /// `timeSource` is also the clock of the agents guard.
     public init(
         sleepController: any SleepControlling,
@@ -182,6 +185,8 @@ public final class AppModel {
         onTemperatureGuardChange: @escaping @MainActor (Bool) -> Void,
         isAgentsGuardEnabled: Bool,
         onAgentsGuardChange: @escaping @MainActor (Bool) -> Void,
+        agentsDoneDelay: AgentsDoneDelay,
+        onAgentsDoneDelayChange: @escaping @MainActor (AgentsDoneDelay) -> Void,
         blockDuration: BlockDuration,
         onBlockDurationChange: @escaping @MainActor (BlockDuration) -> Void,
         timeSource: any TimeSource = SystemTimeSource(),
@@ -203,6 +208,7 @@ public final class AppModel {
         self.onBatteryThresholdChange = onBatteryThresholdChange
         self.onTemperatureGuardChange = onTemperatureGuardChange
         self.onAgentsGuardChange = onAgentsGuardChange
+        self.onAgentsDoneDelayChange = onAgentsDoneDelayChange
         self.timeSource = timeSource
         self.restoreTimer = RestoreTimer(timeSource: timeSource)
         self.refreshInterval = refreshInterval
@@ -217,6 +223,7 @@ public final class AppModel {
         self.isTemperatureGuardEnabled = isTemperatureGuardEnabled
         self.isTooHot = TemperatureGuard.isTooHot(thermalMonitor.state)
         self.isAgentsGuardEnabled = isAgentsGuardEnabled
+        self.agentsDoneDelay = agentsDoneDelay
     }
 
     // MARK: Refreshing
@@ -430,6 +437,16 @@ public final class AppModel {
             // earlier: no refresh ran in between to reset the tracker.
             agentsTracker.reset()
             onAgentsGuardChange(enabled)
+        }
+    }
+
+    /// Chooses how long the agents guard waits and hands the choice to `onAgentsDoneDelayChange`.
+    /// Applies at the next refresh; the time already counted stays.
+    public func setAgentsDoneDelay(_ delay: AgentsDoneDelay) async {
+        // A menu can send the current choice again: that is no change, so the last restore stays.
+        await perform(changesSleepOrGuard: true, if: { [self] in delay != agentsDoneDelay }) { [self] in
+            agentsDoneDelay = delay
+            onAgentsDoneDelayChange(delay)
         }
     }
 
@@ -704,7 +721,7 @@ public final class AppModel {
     /// finish while the lid is open, and closing it later must act at the next refresh.
     private func agentsFinishedReason() -> RestoreReason? {
         guard isAgentsGuardEnabled,
-              agentsTracker.isDue(at: timeSource.now),
+              agentsTracker.isDue(at: timeSource.now, delay: agentsDoneDelay),
               !failedRestoreKinds.contains(.agentsFinished),
               lid.isLidClosed()
         else { return nil }

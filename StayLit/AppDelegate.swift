@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let temperatureGuardKey = "temperatureGuardEnabled"
     /// Where the agents guard setting lives between launches. The key keeps its first name, so a saved choice still counts. Missing means off: it puts the Mac to sleep.
     private static let agentsGuardKey = "claudeGuardEnabled"
+    /// Where the delay of the agents guard lives between launches, in minutes. Missing or unknown means the standard one.
+    private static let agentsDoneDelayKey = "agentsDoneDelay"
     /// Where the chosen block duration lives between launches, as its raw value. Missing or unknown means until turned off.
     private static let blockDurationKey = "blockDuration"
 
@@ -79,6 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onAgentsGuardChange: { enabled in
                 UserDefaults.standard.set(enabled, forKey: Self.agentsGuardKey)
                 if enabled { notifier.requestPermission() }
+            },
+            agentsDoneDelay: AgentsDoneDelay(rawValue: UserDefaults.standard.integer(forKey: Self.agentsDoneDelayKey)) ?? .standard,
+            onAgentsDoneDelayChange: { delay in
+                UserDefaults.standard.set(delay.rawValue, forKey: Self.agentsDoneDelayKey)
             },
             blockDuration: UserDefaults.standard.string(forKey: Self.blockDurationKey)
                 .flatMap(BlockDuration.init(rawValue:)) ?? .untilTurnedOff,

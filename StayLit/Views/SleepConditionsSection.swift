@@ -16,7 +16,9 @@ struct SleepConditionsSection: View {
                 isOn: model.isAgentsGuardEnabled,
                 isDisabled: model.isBusy,
                 set: model.setAgentsGuardEnabled
-            )
+            ) {
+                AgentsDoneDelayPicker(model: model)
+            }
             SettingRow(symbol: RestoreReason.Kind.timer.symbol, title: Text(RestoreReason.Kind.timer.settingTitle)) {
                 DurationPicker(model: model)
             }
@@ -29,9 +31,10 @@ struct SleepConditionsSection: View {
                     reported: reported,
                     isOn: model.isBatteryGuardEnabled,
                     isDisabled: model.isBusy,
-                    set: model.setBatteryGuardEnabled,
-                    thresholdPicker: BatteryThresholdPicker(model: model)
-                )
+                    set: model.setBatteryGuardEnabled
+                ) {
+                    BatteryThresholdPicker(model: model)
+                }
             }
             GuardRow(
                 condition: .highTemperature,
@@ -42,7 +45,9 @@ struct SleepConditionsSection: View {
                 isOn: model.isTemperatureGuardEnabled,
                 isDisabled: model.isBusy,
                 set: model.setTemperatureGuardEnabled
-            )
+            ) {
+                EmptyView()
+            }
         }
     }
 
@@ -64,10 +69,10 @@ extension RestoreReason.Kind {
     }
 }
 
-/// The row of a guard: its switch, an optional caption and, for the battery, its threshold. The
+/// The row of a guard: its switch, an optional caption and a menu that may be empty. The
 /// row turns amber while the guard keeps sleep allowed; the message under the main switch says
 /// why. Its identifiers are `identifier` followed by `Caption` and `Toggle`.
-private struct GuardRow: View {
+private struct GuardRow<Menu: View>: View {
     let condition: RestoreReason.Kind
     var caption: String?
     let identifier: String
@@ -76,7 +81,7 @@ private struct GuardRow: View {
     let isOn: Bool
     let isDisabled: Bool
     let set: (Bool) async -> Void
-    var thresholdPicker: BatteryThresholdPicker?
+    @ViewBuilder let menu: Menu
 
     var body: some View {
         SettingRow(symbol: condition.symbol, isAlerted: isBlocking || reported == condition, title: Text(condition.settingTitle)) {
@@ -86,7 +91,7 @@ private struct GuardRow: View {
                     .accessibilityIdentifier("\(identifier)Caption")
             }
         } control: {
-            thresholdPicker
+            menu
             SettingSwitch(
                 title: condition.settingTitle,
                 identifier: "\(identifier)Toggle",

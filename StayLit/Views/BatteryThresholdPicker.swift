@@ -6,22 +6,16 @@ struct BatteryThresholdPicker: View {
     let model: AppModel
 
     var body: some View {
-        Picker(
-            "Battery level",
-            selection: Binding(
-                get: { model.batteryThreshold },
-                set: { threshold in Task { await model.setBatteryThreshold(threshold) } }
-            )
+        SettingMenu(
+            title: "Battery level",
+            identifier: "batteryThresholdPicker",
+            selection: model.batteryThreshold,
+            isDisabled: model.isBusy || !model.isBatteryGuardEnabled,
+            set: model.setBatteryThreshold
         ) {
             ForEach(BatteryThreshold.allCases, id: \.self) { threshold in
                 Text("\(threshold.percent)%").tag(threshold)
             }
         }
-        .labelsHidden()
-        .pickerStyle(.menu)
-        .controlSize(.small)
-        .fixedSize()
-        .disabled(model.isBusy || !model.isBatteryGuardEnabled)
-        .accessibilityIdentifier("batteryThresholdPicker")
     }
 }
