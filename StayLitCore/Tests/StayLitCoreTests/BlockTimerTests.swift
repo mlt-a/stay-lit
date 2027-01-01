@@ -486,14 +486,18 @@ struct BlockTimerTests {
     }
 
     @Test func theRawValuesAreStable() {
-        #expect(BlockDuration.allCases.map(\.rawValue) == ["untilTurnedOff", "oneHour", "twoHours", "fourHours"])
+        #expect(BlockDuration.allCases.map(\.rawValue) == [
+            "untilTurnedOff", "thirtyMinutes", "oneHour", "twoHours", "fourHours", "eightHours",
+        ])
     }
 
     @Test(arguments: [
         (BlockDuration.untilTurnedOff, nil),
-        (.oneHour, Duration.seconds(3600)),
+        (.thirtyMinutes, Duration.seconds(1800)),
+        (.oneHour, .seconds(3600)),
         (.twoHours, .seconds(7200)),
         (.fourHours, .seconds(14400)),
+        (.eightHours, .seconds(28800)),
     ])
     func theChoicesCarryTheirInterval(duration: BlockDuration, interval: Duration?) {
         #expect(duration.interval == interval)

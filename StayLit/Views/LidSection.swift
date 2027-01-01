@@ -144,9 +144,9 @@ private struct SleepDetail: View {
             if let restoreDeadline {
                 let now = Date.now
                 Text("Locks on close. Sleeps again in \(Text(timerInterval: now...max(now, restoreDeadline), countsDown: true))")
-            } else if let duration = countdownOnClose, let label = duration.shortLabel {
+            } else if let duration = countdownOnClose {
                 // Lid open: the countdown starts at the next close.
-                Text("Locks on close. Sleeps \(label) after.")
+                Text("Locks on close. Sleeps \(duration.shortLabel) after.")
                     .accessibilityLabel("Locks on close. Sleeps again \(duration.spokenLabel) after the lid closes.")
             } else {
                 Text("Locks on close. Until you turn it off.")

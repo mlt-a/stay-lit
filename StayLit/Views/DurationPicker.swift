@@ -7,32 +7,18 @@ struct DurationPicker: View {
     let model: AppModel
 
     var body: some View {
-        Picker(
-            "Duration",
-            selection: Binding(
-                get: { model.blockDuration },
-                set: { model.setBlockDuration($0) }
-            )
+        SettingMenu(
+            title: "Duration",
+            identifier: "durationPicker",
+            selection: model.blockDuration,
+            isDisabled: model.isBusy || model.authorization == nil,
+            set: model.setBlockDuration
         ) {
             ForEach(BlockDuration.allCases, id: \.self) { duration in
-                segment(duration)
+                Text(duration.shortLabel)
                     .accessibilityLabel(duration.spokenLabel)
                     .tag(duration)
             }
-        }
-        .labelsHidden()
-        .pickerStyle(.segmented)
-        .controlSize(.small)
-        .fixedSize()
-        .disabled(model.isBusy || model.authorization == nil)
-        .accessibilityIdentifier("durationPicker")
-    }
-
-    @ViewBuilder private func segment(_ duration: BlockDuration) -> some View {
-        if let label = duration.shortLabel {
-            Text(label)
-        } else {
-            Image(systemName: "infinity")
         }
     }
 }
