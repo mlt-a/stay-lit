@@ -2,16 +2,16 @@
 
 **Close your MacBook. Your Claude Code agents keep working.**
 
-You started a long Claude Code task and need to leave. Close the lid, and macOS puts the Mac to sleep and your agents stop. Stay Lit is a menu bar switch that keeps the Mac awake with the lid closed. It locks the screen, watches your sessions, and can put the Mac to sleep once Claude Code is done.
+You started a long Claude Code task and need to leave. Close the lid, and macOS puts the Mac to sleep and your agents stop. Stay Lit is a menu bar switch that keeps the Mac awake with the lid closed. It locks the screen, watches your sessions, and can put the Mac to sleep once your agents are done.
 
 Under the hood it toggles `pmset -a disablesleep`. That needs root, so Stay Lit installs a narrow sudoers rule once. Read [Security](#security) before you install it.
 
 ## Features
 
 - **One switch.** Blocks or allows sleep. "Close me. I stay lit." or "Close me and I sleep."
-- **Agent lights.** One light per Claude Code session, and per Codex session in a turn: green while it works, amber while a Claude Code session waits for you (a waiting Codex session stays green). Agents running in T3 Code that are none of these sessions share one green light. A warning shows if agents are working and the lid would put them to sleep.
+- **Agent lights.** One light per Claude Code session, and per Codex session in a turn: green while it works, amber while a Claude Code session waits for you (a waiting Codex session stays green). When none of these sessions has a light, the agents running in T3 Code share one green light. A warning shows if agents are working and the lid would put them to sleep.
 - **Lock on close.** Closing the lid while sleep is blocked locks the session. The Mac keeps running behind the lock screen.
-- **Sleep when agents are done** (off by default). Once every Claude Code session is idle, no Codex turn runs, no agent runs in T3 Code and the lid is closed, the Mac goes to sleep after the delay you choose (1 min, 30 min, 1 h, 2 h or 4 h, 1 min by default), counted from the end of the last session's work. If a Claude Code session waits for your answer, the delay is at least 10 minutes. A Codex session that waits counts as working.
+- **Sleep when agents are done** (off by default). Once every Claude Code session is idle, no Codex turn runs, no agent runs in T3 Code and the lid is closed, the Mac goes to sleep after the delay you choose (1 min, 30 min, 1 h, 2 h or 4 h, 1 min by default), counted from the end of the last session's work. If a Claude Code session outside T3 Code waits for your answer, the delay is at least 10 minutes. A Codex session or a T3 Code agent that waits counts as working.
 - **Timer.** Never (by default), 30 min, 1 h, 2 h, 4 h or 8 h.
 - **Back on after sleep.** When Stay Lit allowed sleep by itself (agents done, timer, battery, heat) and the Mac slept, it turns back on when you unlock the Mac. Low battery or heat: it waits until you plug in or the Mac cools down. Turning the switch off cancels it. After a low battery, plugging in turns it back on even if the Mac never slept.
 - **Guards.** Sleep comes back when the battery drops to the level you choose (5, 10, 15 or 20%, 20% by default) or when the Mac gets too hot. Both are on by default.

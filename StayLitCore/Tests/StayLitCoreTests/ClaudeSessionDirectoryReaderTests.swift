@@ -2,24 +2,16 @@ import Foundation
 import Testing
 @testable import StayLitCore
 
-/// Writes into a folder of its own and removes it afterwards. Never touches the real `~/.claude`.
-private final class SessionsFolder {
-    let url: URL
+/// Stands in for `~/.claude/sessions`, which is never touched.
+private struct SessionsFolder {
+    private let folder = TemporaryFolder()
 
     init(create: Bool = true) throws {
-        url = FileManager.default.temporaryDirectory
-            .appending(path: "StayLitClaudeSessions-\(UUID().uuidString)", directoryHint: .isDirectory)
-        if create {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        }
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: url)
+        if create { try folder.create() }
     }
 
     func write(_ name: String, _ content: String) throws {
-        try content.write(to: url.appending(path: name), atomically: true, encoding: .utf8)
+        try folder.write(name, content)
     }
 
     func session(pid: Int32, status: String?, bridge: String? = nil) throws {
@@ -33,7 +25,7 @@ private final class SessionsFolder {
     }
 
     func reader(alive: Set<Int32>) -> ClaudeSessionDirectoryReader {
-        ClaudeSessionDirectoryReader(directory: url, isProcessAlive: { alive.contains($0) })
+        ClaudeSessionDirectoryReader(directory: folder.url, isProcessAlive: { alive.contains($0) })
     }
 }
 

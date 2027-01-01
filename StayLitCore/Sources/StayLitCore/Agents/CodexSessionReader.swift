@@ -4,18 +4,16 @@ import Foundation
 /// turns. Codex documents neither. Nothing is written there, and no lock is ever taken.
 public struct CodexSessionReader: AgentSessionReading {
     private let directory: URL
-    private let isLockHeld: @Sendable (URL) -> Bool
 
-    /// How much of the end of a journal is read: a journal holds the whole conversation.
-    private static let tailLength: UInt64 = 64 * 1024
+    /// How much of the end of a journal is read: a journal holds the whole conversation. Wide
+    /// enough for the line that ends a turn, which carries the whole last answer.
+    private static let tailLength: UInt64 = 256 * 1024
 
     public init(
         directory: URL = FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: ".codex", directoryHint: .isDirectory),
-        isLockHeld: @escaping @Sendable (URL) -> Bool = Self.isHeldByAProcess
+            .appending(path: ".codex", directoryHint: .isDirectory)
     ) {
         self.directory = directory
-        self.isLockHeld = isLockHeld
     }
 
     @concurrent public func sessions() async -> AgentSessionCounts {
@@ -29,7 +27,7 @@ public struct CodexSessionReader: AgentSessionReading {
         // is no longer held.
         let activities = files.compactMap { file -> AgentActivity? in
             let thread = file.deletingPathExtension().lastPathComponent
-            guard file.pathExtension == "lock", UUID(uuidString: thread) != nil, isLockHeld(file)
+            guard file.pathExtension == "lock", UUID(uuidString: thread) != nil, Self.isHeldByAProcess(file)
             else { return nil }
             return activity(of: thread)
         }
@@ -38,7 +36,7 @@ public struct CodexSessionReader: AgentSessionReading {
 
     /// Asks whether the lock could be taken, without taking it: holding it, even briefly, could
     /// get in the way of Codex.
-    public static func isHeldByAProcess(_ file: URL) -> Bool {
+    private static func isHeldByAProcess(_ file: URL) -> Bool {
         let descriptor = open(file.path(percentEncoded: false), O_RDONLY)
         guard descriptor >= 0 else { return false }
         defer { close(descriptor) }

@@ -21,11 +21,7 @@ struct SleepConditionsSection: View {
             }
             SettingRow(symbol: RestoreReason.Kind.timer.symbol, title: Text(RestoreReason.Kind.timer.settingTitle)) {
                 DurationPicker(model: model)
-                // This row has no switch: an invisible one keeps its menu in the column of the others.
-                // Not `.hidden()`, which lays the switch out at the regular size.
-                SettingSwitch(title: RestoreReason.Kind.timer.settingTitle, identifier: "", isOn: false, isDisabled: true) { _ in }
-                    .opacity(0)
-                    .accessibilityHidden(true)
+                SettingSwitchPlaceholder()
             }
             if model.hasBattery {
                 GuardRow(
@@ -50,9 +46,7 @@ struct SleepConditionsSection: View {
                 isOn: model.isTemperatureGuardEnabled,
                 isDisabled: model.isBusy,
                 set: model.setTemperatureGuardEnabled
-            ) {
-                EmptyView()
-            }
+            ) {}
         }
     }
 
@@ -77,7 +71,7 @@ extension RestoreReason.Kind {
 /// The row of a guard: its switch, an optional caption and a menu that may be empty. The
 /// row turns amber while the guard keeps sleep allowed; the message under the main switch says
 /// why. Its identifiers are `identifier` followed by `Caption` and `Toggle`.
-private struct GuardRow<Menu: View>: View {
+private struct GuardRow<Accessory: View>: View {
     let condition: RestoreReason.Kind
     var caption: String?
     let identifier: String
@@ -86,7 +80,7 @@ private struct GuardRow<Menu: View>: View {
     let isOn: Bool
     let isDisabled: Bool
     let set: (Bool) async -> Void
-    @ViewBuilder let menu: Menu
+    @ViewBuilder let menu: Accessory
 
     var body: some View {
         SettingRow(symbol: condition.symbol, isAlerted: isBlocking || reported == condition, title: Text(condition.settingTitle)) {

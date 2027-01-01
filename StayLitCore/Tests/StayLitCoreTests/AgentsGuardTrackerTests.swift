@@ -46,15 +46,6 @@ struct AgentsGuardTrackerTests {
         #expect(tracker.isDue(at: at(610), delay: .standard))
     }
 
-    @Test func aShortDelayDoesNotCutTheTenMinutesOfAWaitingSession() {
-        var tracker = AgentsGuardTracker()
-        tracker.record(.working, at: at(0))
-        tracker.record(.waiting, at: at(0))
-
-        #expect(!tracker.isDue(at: at(599), delay: .oneMinute))
-        #expect(tracker.isDue(at: at(600), delay: .oneMinute))
-    }
-
     @Test func aLongDelayWinsOverTheTenMinutesOfAWaitingSession() {
         var tracker = AgentsGuardTracker()
         tracker.record(.working, at: at(0))

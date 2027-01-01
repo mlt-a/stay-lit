@@ -63,3 +63,13 @@ struct SettingSwitch: View {
         .accessibilityIdentifier(identifier)
     }
 }
+
+/// Takes the room of a switch in a row that has none: its menu stays in the column of the others.
+struct SettingSwitchPlaceholder: View {
+    var body: some View {
+        // Not `.hidden()`, which lays the switch out at the regular size.
+        SettingSwitch(title: "", identifier: "", isOn: false, isDisabled: true) { _ in }
+            .opacity(0)
+            .accessibilityHidden(true)
+    }
+}
