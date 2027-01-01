@@ -21,6 +21,11 @@ struct SleepConditionsSection: View {
             }
             SettingRow(symbol: RestoreReason.Kind.timer.symbol, title: Text(RestoreReason.Kind.timer.settingTitle)) {
                 DurationPicker(model: model)
+                // This row has no switch: an invisible one keeps its menu in the column of the others.
+                // Not `.hidden()`, which lays the switch out at the regular size.
+                SettingSwitch(title: RestoreReason.Kind.timer.settingTitle, identifier: "", isOn: false, isDisabled: true) { _ in }
+                    .opacity(0)
+                    .accessibilityHidden(true)
             }
             if model.hasBattery {
                 GuardRow(
