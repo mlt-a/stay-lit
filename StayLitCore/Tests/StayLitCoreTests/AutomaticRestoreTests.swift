@@ -10,7 +10,7 @@ private struct Rig {
     let power: FakePowerMonitor
     let thermal: FakeThermalMonitor
     let notifier = FakeSleepRestoreNotifier()
-    let claude = FakeClaudeSessionReader(.working)
+    let agents = FakeAgentSessionReader(.working)
     let lid = FakeLidReader(isClosed: true)
     let sleeper = FakeSystemSleeper()
     let time = ManualTimeSource()
@@ -27,7 +27,7 @@ private struct Rig {
         self.power = power
         self.thermal = thermal
         model = makeModel(
-            system, power: power, thermal: thermal, claudeSessions: claude, lid: lid, systemSleeper: sleeper,
+            system, power: power, thermal: thermal, agentSessions: agents, lid: lid, systemSleeper: sleeper,
             notifier: notifier, batteryGuardEnabled: batteryGuardEnabled, time: time
         )
     }
@@ -233,15 +233,15 @@ struct AutomaticRestoreTests {
         #expect(rig.model.sleepControl == .blockedByBatteryGuard)
     }
 
-    // MARK: The Claude guard comes last
+    // MARK: The agents guard comes last
 
-    /// Claude Code finished a minute ago, the lid is closed, and `trigger` applies at the same time.
+    /// Agents finished a minute ago, the lid is closed, and `trigger` applies at the same time.
     /// `changeWithoutEvent` lets the next refresh find both, as it would after a missed event.
     @Test(arguments: [Trigger.lowBattery, .highTemperature])
-    private func anotherGuardWinsOverTheClaudeGuard(trigger: Trigger) async {
+    private func anotherGuardWinsOverTheAgentsGuard(trigger: Trigger) async {
         let rig = Rig(sleepDisabled: true)
         await rig.model.startAndAwaitFirstReading()
-        rig.claude.value = .idle
+        rig.agents.value = .idle
         await rig.model.refresh()
         rig.time.advance(by: .seconds(60))
         switch trigger {

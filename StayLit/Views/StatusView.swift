@@ -33,6 +33,6 @@ struct StatusView: View {
     /// ask once the window shows, not only when a guard fires with nobody at the screen.
     private var guardNeedsNotifications: Bool {
         (model.isBatteryGuardEnabled && model.hasBattery) || model.isTemperatureGuardEnabled
-            || model.isClaudeGuardEnabled
+            || model.isAgentsGuardEnabled
     }
 }

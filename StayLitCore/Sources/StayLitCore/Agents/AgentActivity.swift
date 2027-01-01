@@ -1,6 +1,6 @@
-/// What Claude Code is doing, read from the `status` and `bridgeSessionId` of its session
+/// What an agent session is doing, read from the `status` and `bridgeSessionId` of its session
 /// registry files.
-public enum ClaudeActivity: Sendable, Equatable {
+public enum AgentActivity: Sendable, Equatable {
     /// Busy, or driven through Remote Control.
     case working
     /// Blocked on a permission or a question.

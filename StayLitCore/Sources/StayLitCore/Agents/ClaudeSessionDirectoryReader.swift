@@ -2,7 +2,7 @@ import Foundation
 
 /// Reads the registry Claude Code keeps in `~/.claude/sessions`, one `<pid>.json` per session.
 /// The format is not documented by Claude Code: a file that is not a session is ignored.
-public struct ClaudeSessionDirectoryReader: ClaudeSessionReading {
+public struct ClaudeSessionDirectoryReader: AgentSessionReading {
     private let directory: URL
     private let isProcessAlive: @Sendable (Int32) -> Bool
 
@@ -15,7 +15,7 @@ public struct ClaudeSessionDirectoryReader: ClaudeSessionReading {
         self.isProcessAlive = isProcessAlive
     }
 
-    @concurrent public func sessions() async -> ClaudeSessionCounts {
+    @concurrent public func sessions() async -> AgentSessionCounts {
         // A missing directory is not an error: Claude Code is not installed or never ran.
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: directory,
@@ -25,7 +25,7 @@ public struct ClaudeSessionDirectoryReader: ClaudeSessionReading {
         // The pid is the file name, so only the files of live processes are read. Only `.json`:
         // the `<pid>.<hash>.key` files next to them are not sessions.
         let decoder = JSONDecoder()
-        let activities = files.compactMap { file -> ClaudeActivity? in
+        let activities = files.compactMap { file -> AgentActivity? in
             guard file.pathExtension == "json",
                   let pid = Int32(file.deletingPathExtension().lastPathComponent),
                   isProcessAlive(pid)
@@ -34,9 +34,9 @@ public struct ClaudeSessionDirectoryReader: ClaudeSessionReading {
             guard let data = try? Data(contentsOf: file),
                   let entry = try? decoder.decode(Entry.self, from: data)
             else { return .working }
-            return ClaudeActivity(status: entry.status, bridgeSessionId: entry.bridgeSessionId)
+            return AgentActivity(status: entry.status, bridgeSessionId: entry.bridgeSessionId)
         }
-        return ClaudeSessionCounts(activities)
+        return AgentSessionCounts(activities)
     }
 
     /// Signal 0 only checks that the process exists. `EPERM` means it exists but belongs to

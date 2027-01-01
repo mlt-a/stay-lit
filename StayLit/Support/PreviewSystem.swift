@@ -40,9 +40,9 @@ final class DemoMac {
     init(_ state: DemoState) {
         self.state = state
         let sessions = switch state {
-        case .asleepAgents: ClaudeSessionCounts(working: 2)
-        case .litAgents: ClaudeSessionCounts(working: 3, waiting: 1)
-        default: ClaudeSessionCounts.none
+        case .asleepAgents: AgentSessionCounts(working: 2)
+        case .litAgents: AgentSessionCounts(working: 3, waiting: 1)
+        default: AgentSessionCounts.none
         }
         let system = DemoSystem(
             sleepDisabled: [.lit, .litAgents, .report].contains(state),
@@ -64,7 +64,7 @@ final class DemoMac {
             powerMonitor: power,
             thermalMonitor: DemoThermal(state: state == .tooHot ? .serious : .nominal),
             sessionMonitor: DemoSessionMonitor(),
-            claudeSessions: system,
+            agentSessions: system,
             lid: system,
             systemSleeper: system,
             screenLocker: system,
@@ -75,8 +75,8 @@ final class DemoMac {
             onBatteryThresholdChange: { _ in },
             isTemperatureGuardEnabled: true,
             onTemperatureGuardChange: { _ in },
-            isClaudeGuardEnabled: state == .litAgents || state == .asleepAgents,
-            onClaudeGuardChange: { _ in },
+            isAgentsGuardEnabled: state == .litAgents || state == .asleepAgents,
+            onAgentsGuardChange: { _ in },
             blockDuration: .untilTurnedOff,
             onBlockDurationChange: { _ in },
             timeSource: system
@@ -118,11 +118,11 @@ final class DemoMac {
 /// Sleep, the rule, the login item, the sessions, the lid, the clock and the side effects.
 /// Shared with the model's tasks, hence the lock.
 private nonisolated final class DemoSystem: SleepControlling, SudoersAuthorizing, LaunchAtLoginControlling,
-    ClaudeSessionReading, LidReading, SystemSleeping, ScreenLocking, TimeSource, SleepRestoreNotifying {
+    AgentSessionReading, LidReading, SystemSleeping, ScreenLocking, TimeSource, SleepRestoreNotifying {
     private struct State {
         var sleepDisabled: Bool
         var authorized: Bool
-        var sessions: ClaudeSessionCounts
+        var sessions: AgentSessionCounts
         var lidClosed: Bool
         /// How far the demo clock runs ahead of the real one.
         var clockOffset: Duration = .zero
@@ -130,7 +130,7 @@ private nonisolated final class DemoSystem: SleepControlling, SudoersAuthorizing
 
     private let state: Mutex<State>
 
-    init(sleepDisabled: Bool, authorized: Bool, sessions: ClaudeSessionCounts, lidClosed: Bool) {
+    init(sleepDisabled: Bool, authorized: Bool, sessions: AgentSessionCounts, lidClosed: Bool) {
         state = Mutex(State(sleepDisabled: sleepDisabled, authorized: authorized, sessions: sessions, lidClosed: lidClosed))
     }
 
@@ -161,7 +161,7 @@ private nonisolated final class DemoSystem: SleepControlling, SudoersAuthorizing
         }
     }
     func setEnabled(_ enabled: Bool) throws {}
-    func sessions() async -> ClaudeSessionCounts { state.withLock { $0.sessions } }
+    func sessions() async -> AgentSessionCounts { state.withLock { $0.sessions } }
     func isLidClosed() -> Bool { state.withLock { $0.lidClosed } }
     func sleepNow() async throws {}
     func lockScreen() throws {}

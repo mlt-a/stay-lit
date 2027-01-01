@@ -4,7 +4,7 @@ import Observation
 /// Everything the status window shows, and everything it can ask for.
 ///
 /// It owns no system call: sleep, authorization, login registration, the battery, the thermal
-/// state, the Claude Code sessions, the lid, going to sleep and notifications come in as
+/// state, the agent sessions, the lid, going to sleep and notifications come in as
 /// protocols, so tests run it against doubles. The displayed state always comes from the system
 /// (`pmset -g`, `sudo -n -l`, the login item status, IOKit, `ProcessInfo`), never from what the
 /// model last asked for.
@@ -12,7 +12,7 @@ import Observation
 /// Every operation waits its turn in one queue, never at the same time as another: a refresh
 /// cannot read the state while an action changes it, then write back what it read. The app also
 /// allows sleep again by itself, when the chosen duration ends, the battery runs low, the Mac
-/// gets too hot or Claude Code has finished with the lid closed (`RestoreReason`): that goes
+/// gets too hot or the agents have finished with the lid closed (`RestoreReason`): that goes
 /// through the same queue, as one more action. The last one also puts the Mac to sleep, inside
 /// that action. When the user comes back after that sleep (`SessionMonitoring`), the app
 /// blocks sleep again by itself, once no guard applies.
@@ -38,8 +38,8 @@ public final class AppModel {
     public private(set) var isTemperatureGuardEnabled: Bool
     /// The thermal state is `.serious` or more (`TemperatureGuard`).
     public private(set) var isTooHot: Bool
-    /// The "Claude guard" setting.
-    public private(set) var isClaudeGuardEnabled: Bool
+    /// The "agents guard" setting.
+    public private(set) var isAgentsGuardEnabled: Bool
     /// Why the app last allowed sleep again by itself, while nothing happened since. Cleared when
     /// the user changes sleep, the duration or a guard, when a reading shows sleep blocked, and
     /// for `.lowBattery` when the Mac is no longer on battery. `.highTemperature` stays after the
@@ -102,9 +102,9 @@ public final class AppModel {
         }
     }
 
-    /// What the Claude Code sessions do, as of the last refresh. Read whether sleep is blocked
-    /// or not, and whether the Claude guard is on or not.
-    public private(set) var claudeSessions = ClaudeSessionCounts.none
+    /// What the agent sessions do, as of the last refresh. Read whether sleep is blocked
+    /// or not, and whether the agents guard is on or not.
+    public private(set) var agentSessions = AgentSessionCounts.none
 
     /// The exact sudoers rule that "install" writes, to show before asking.
     public var authorizationRuleText: String { authorizer.ruleText }
@@ -115,7 +115,7 @@ public final class AppModel {
     @ObservationIgnored private let powerMonitor: any PowerMonitoring
     @ObservationIgnored private let thermalMonitor: any ThermalMonitoring
     @ObservationIgnored private let sessionMonitor: any SessionMonitoring
-    @ObservationIgnored private let claudeSessionReader: any ClaudeSessionReading
+    @ObservationIgnored private let agentSessionReader: any AgentSessionReading
     @ObservationIgnored private let lid: any LidReading
     @ObservationIgnored private let systemSleeper: any SystemSleeping
     @ObservationIgnored private let screenLocker: any ScreenLocking
@@ -124,7 +124,7 @@ public final class AppModel {
     @ObservationIgnored private let onBatteryGuardChange: @MainActor (Bool) -> Void
     @ObservationIgnored private let onBatteryThresholdChange: @MainActor (BatteryThreshold) -> Void
     @ObservationIgnored private let onTemperatureGuardChange: @MainActor (Bool) -> Void
-    @ObservationIgnored private let onClaudeGuardChange: @MainActor (Bool) -> Void
+    @ObservationIgnored private let onAgentsGuardChange: @MainActor (Bool) -> Void
     @ObservationIgnored private let timeSource: any TimeSource
     @ObservationIgnored private let restoreTimer: RestoreTimer
     @ObservationIgnored private let refreshInterval: Duration
@@ -138,9 +138,9 @@ public final class AppModel {
     /// Whether to block sleep again by itself. Its own state, not read from `lastAutomaticRestore`:
     /// that one goes away when the charger is plugged in, while the block must still come back.
     @ObservationIgnored private var resumeIntent = ResumeIntent.none
-    /// What the Claude guard saw since sleep was blocked. Kept empty while sleep is allowed or the
+    /// What the agents guard saw since sleep was blocked. Kept empty while sleep is allowed or the
     /// guard is off, so each block starts unarmed.
-    @ObservationIgnored private var claudeTracker = ClaudeGuardTracker()
+    @ObservationIgnored private var agentsTracker = AgentsGuardTracker()
     /// The run with the lid closed in progress, if any. Fed by every sleep reading.
     @ObservationIgnored private var lidRunTracker = LidClosedRunTracker()
     /// Whether the lid was closed at the last reading made with sleep blocked. `nil` when there is
@@ -159,9 +159,9 @@ public final class AppModel {
     private var pendingActions = 0
 
     /// `blockDuration`, `isBatteryGuardEnabled`, `batteryThreshold`, `isTemperatureGuardEnabled`
-    /// and `isClaudeGuardEnabled` are the stored settings; the matching `on…Change` closures
+    /// and `isAgentsGuardEnabled` are the stored settings; the matching `on…Change` closures
     /// store the user's new choice. The model keeps no storage of its own.
-    /// `timeSource` is also the clock of the Claude guard.
+    /// `timeSource` is also the clock of the agents guard.
     public init(
         sleepController: any SleepControlling,
         authorizer: any SudoersAuthorizing,
@@ -169,7 +169,7 @@ public final class AppModel {
         powerMonitor: any PowerMonitoring,
         thermalMonitor: any ThermalMonitoring,
         sessionMonitor: any SessionMonitoring,
-        claudeSessions: any ClaudeSessionReading,
+        agentSessions: any AgentSessionReading,
         lid: any LidReading,
         systemSleeper: any SystemSleeping,
         screenLocker: any ScreenLocking,
@@ -180,8 +180,8 @@ public final class AppModel {
         onBatteryThresholdChange: @escaping @MainActor (BatteryThreshold) -> Void,
         isTemperatureGuardEnabled: Bool,
         onTemperatureGuardChange: @escaping @MainActor (Bool) -> Void,
-        isClaudeGuardEnabled: Bool,
-        onClaudeGuardChange: @escaping @MainActor (Bool) -> Void,
+        isAgentsGuardEnabled: Bool,
+        onAgentsGuardChange: @escaping @MainActor (Bool) -> Void,
         blockDuration: BlockDuration,
         onBlockDurationChange: @escaping @MainActor (BlockDuration) -> Void,
         timeSource: any TimeSource = SystemTimeSource(),
@@ -193,7 +193,7 @@ public final class AppModel {
         self.powerMonitor = powerMonitor
         self.thermalMonitor = thermalMonitor
         self.sessionMonitor = sessionMonitor
-        self.claudeSessionReader = claudeSessions
+        self.agentSessionReader = agentSessions
         self.lid = lid
         self.systemSleeper = systemSleeper
         self.screenLocker = screenLocker
@@ -202,7 +202,7 @@ public final class AppModel {
         self.onBatteryGuardChange = onBatteryGuardChange
         self.onBatteryThresholdChange = onBatteryThresholdChange
         self.onTemperatureGuardChange = onTemperatureGuardChange
-        self.onClaudeGuardChange = onClaudeGuardChange
+        self.onAgentsGuardChange = onAgentsGuardChange
         self.timeSource = timeSource
         self.restoreTimer = RestoreTimer(timeSource: timeSource)
         self.refreshInterval = refreshInterval
@@ -216,7 +216,7 @@ public final class AppModel {
         self.isBatteryLow = BatteryGuard.isLow(power, threshold: batteryThreshold)
         self.isTemperatureGuardEnabled = isTemperatureGuardEnabled
         self.isTooHot = TemperatureGuard.isTooHot(thermalMonitor.state)
-        self.isClaudeGuardEnabled = isClaudeGuardEnabled
+        self.isAgentsGuardEnabled = isAgentsGuardEnabled
     }
 
     // MARK: Refreshing
@@ -264,21 +264,21 @@ public final class AppModel {
     }
 
     /// Reads the battery, the thermal state, the sleep state, the authorization status, the
-    /// login item status and the Claude Code sessions.
+    /// login item status and the agent sessions.
     public func refresh() async {
         await serialized { [self] in
             // An event a stream missed leaves the battery or the temperature stale: read them again.
             applyPower(powerMonitor.state)
             applyThermal(thermalMonitor.state)
-            async let sessions = claudeSessionReader.sessions()
+            async let sessions = agentSessionReader.sessions()
             apply(await readSystemState(.full))
-            applyClaude(await sessions)
+            applyAgents(await sessions)
         }
         await restoreSleepIfAGuardApplies()
         await blockSleepAgainIfDue()
     }
 
-    /// The periodic check: the battery and the thermal state, then the Claude Code sessions (no
+    /// The periodic check: the battery and the thermal state, then the agent sessions (no
     /// process) and the sleep state (one process), read together. The authorization and the
     /// login item change through the app, which reads them after each action. Skipped when an
     /// operation is queued or running: that one reads the state when it ends. The lid check for
@@ -294,9 +294,9 @@ public final class AppModel {
         await serialized { [self] in
             applyPower(powerMonitor.state)
             applyThermal(thermalMonitor.state)
-            async let sessions = claudeSessionReader.sessions()
+            async let sessions = agentSessionReader.sessions()
             apply(await readSystemState(.sleepOnly))
-            applyClaude(await sessions)
+            applyAgents(await sessions)
         }
         await restoreSleepIfAGuardApplies()
         await blockSleepAgainIfDue()
@@ -420,16 +420,16 @@ public final class AppModel {
         await restoreSleepIfTooHot()
     }
 
-    /// Turns the Claude guard on or off and hands the choice to `onClaudeGuardChange`. Nothing
-    /// acts at once: the guard first has to see Claude Code work.
-    public func setClaudeGuardEnabled(_ enabled: Bool) async {
+    /// Turns the agents guard on or off and hands the choice to `onAgentsGuardChange`. Nothing
+    /// acts at once: the guard first has to see an agent work.
+    public func setAgentsGuardEnabled(_ enabled: Bool) async {
         await perform(changesSleepOrGuard: true) { [self] in
-            guard enabled != isClaudeGuardEnabled else { return }
-            isClaudeGuardEnabled = enabled
+            guard enabled != isAgentsGuardEnabled else { return }
+            isAgentsGuardEnabled = enabled
             // A guard turned off and on again before the next refresh would keep what it saw
             // earlier: no refresh ran in between to reset the tracker.
-            claudeTracker.reset()
-            onClaudeGuardChange(enabled)
+            agentsTracker.reset()
+            onAgentsGuardChange(enabled)
         }
     }
 
@@ -528,9 +528,9 @@ public final class AppModel {
         // Sleep is allowed, whoever allowed it: a later automatic restore may be tried.
         if state.isSleepDisabled == false {
             failedRestoreKinds.removeAll()
-            // Whoever blocks sleep next starts the Claude guard over, even without a refresh in
+            // Whoever blocks sleep next starts the agents guard over, even without a refresh in
             // between.
-            claudeTracker.reset()
+            agentsTracker.reset()
         }
         // Sleep allowed, or no rule left to turn it back on: the timer has no purpose.
         // The one place that stops it, quitting aside.
@@ -616,12 +616,12 @@ public final class AppModel {
         }
     }
 
-    /// Writes the block and starts it: the Claude guard starts over and the timer starts (see
+    /// Writes the block and starts it: the agents guard starts over and the timer starts (see
     /// `restoreDeadline`). Shared by the user's switch and the block that comes back by itself.
     private func blockSleep() async throws {
         try await sleepController.setSleepDisabled(true)
-        // A new block: what the Claude guard saw during the last one does not count.
-        claudeTracker.reset()
+        // A new block: what the agents guard saw during the last one does not count.
+        agentsTracker.reset()
         syncTimerWithLid(lidClosed: lid.isLidClosed(), sleepBlocked: true, restart: true)
     }
 
@@ -665,7 +665,7 @@ public final class AppModel {
 
     /// The guard that keeps sleep allowed, if any: blocking would be undone at once. The battery
     /// goes first, here and in `restoreSleepIfAGuardApplies`: when both apply, its caption and its
-    /// reason are the ones shown. The Claude guard never blocks: it only acts once sleep is blocked.
+    /// reason are the ones shown. The agents guard never blocks: it only acts once sleep is blocked.
     private var blockingGuard: SleepControlState? {
         guard !isSleepDisabled else { return nil }
         if isBatteryGuardEnabled && isBatteryLow { return .blockedByBatteryGuard }
@@ -674,11 +674,11 @@ public final class AppModel {
     }
 
     /// Called after every reading and user action that may need a guard. The guards share one
-    /// entry in the queue, so a periodic refresh never finds it busy between them. The Claude
+    /// entry in the queue, so a periodic refresh never finds it busy between them. The agents
     /// guard comes last: it is the only one that puts the Mac to sleep, so any other guard that
     /// applies wins and the Mac stays awake.
     private func restoreSleepIfAGuardApplies() async {
-        await restoreSleepAutomatically([lowBatteryReason, highTemperatureReason, claudeFinishedReason])
+        await restoreSleepAutomatically([lowBatteryReason, highTemperatureReason, agentsFinishedReason])
     }
 
     /// Called after every power event and change of the battery guard or its threshold.
@@ -700,27 +700,27 @@ public final class AppModel {
         isTemperatureGuardEnabled && isTooHot ? .highTemperature : nil
     }
 
-    /// The lid is read here, when the restore has its turn, not with the sessions: Claude may
+    /// The lid is read here, when the restore has its turn, not with the sessions: agents may
     /// finish while the lid is open, and closing it later must act at the next refresh.
-    private func claudeFinishedReason() -> RestoreReason? {
-        guard isClaudeGuardEnabled,
-              claudeTracker.isDue(at: timeSource.now),
-              !failedRestoreKinds.contains(.claudeFinished),
+    private func agentsFinishedReason() -> RestoreReason? {
+        guard isAgentsGuardEnabled,
+              agentsTracker.isDue(at: timeSource.now),
+              !failedRestoreKinds.contains(.agentsFinished),
               lid.isLidClosed()
         else { return nil }
-        return .claudeFinished
+        return .agentsFinished
     }
 
     /// Takes the one reading of the sessions per refresh, made while the sleep state was read.
     /// The same reading feeds the tracker while the guard is on and sleep is blocked; the tracker
     /// starts over otherwise. Called after `apply`: tracking needs the sleep state just read.
-    private func applyClaude(_ sessions: ClaudeSessionCounts) {
-        let tracking = isClaudeGuardEnabled && isSleepDisabled
-        update(\.claudeSessions, to: sessions)
+    private func applyAgents(_ sessions: AgentSessionCounts) {
+        let tracking = isAgentsGuardEnabled && isSleepDisabled
+        update(\.agentSessions, to: sessions)
         if tracking {
-            claudeTracker.record(sessions.activity, at: timeSource.now)
+            agentsTracker.record(sessions.activity, at: timeSource.now)
         } else {
-            claudeTracker.reset()
+            agentsTracker.reset()
         }
     }
 

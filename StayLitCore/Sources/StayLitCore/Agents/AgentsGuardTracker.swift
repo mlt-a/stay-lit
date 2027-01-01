@@ -1,8 +1,8 @@
 import Foundation
 
-/// The timing rule of the Claude guard. The model feeds it the activity at every refresh and
+/// The timing rule of the agents guard. The model feeds it the activity at every refresh and
 /// asks whether it is time to act.
-public struct ClaudeGuardTracker: Sendable, Equatable {
+public struct AgentsGuardTracker: Sendable, Equatable {
     /// No session works and none waits.
     public static let idleDelay: TimeInterval = 60
     /// A session is blocked on a question: give the user time to answer.
@@ -21,7 +21,7 @@ public struct ClaudeGuardTracker: Sendable, Equatable {
 
     public init() {}
 
-    public mutating func record(_ activity: ClaudeActivity, at date: Date) {
+    public mutating func record(_ activity: AgentActivity, at date: Date) {
         let waiting = activity == .waiting
         switch (activity, state) {
         case (.working, _):

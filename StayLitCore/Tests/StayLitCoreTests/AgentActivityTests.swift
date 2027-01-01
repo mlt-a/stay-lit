@@ -1,25 +1,25 @@
 import Testing
 @testable import StayLitCore
 
-struct ClaudeActivityTests {
+struct AgentActivityTests {
     @Test(arguments: [
-        ("busy" as String?, ClaudeActivity.working),
+        ("busy" as String?, AgentActivity.working),
         ("shell", .working),
         ("idle", .idle),
         ("waiting", .waiting),
         ("compacting", .working),
         (nil, .working),
     ])
-    func eachStatusMapsToAnActivity(status: String?, activity: ClaudeActivity) {
-        #expect(ClaudeActivity(status: status) == activity)
+    func eachStatusMapsToAnActivity(status: String?, activity: AgentActivity) {
+        #expect(AgentActivity(status: status) == activity)
     }
 
     @Test(arguments: ["idle", "waiting", "busy", nil] as [String?])
     func aSessionUnderRemoteControlWorks(status: String?) {
-        #expect(ClaudeActivity(status: status, bridgeSessionId: "session_01abc") == .working)
+        #expect(AgentActivity(status: status, bridgeSessionId: "session_01abc") == .working)
     }
 
     @Test func anEmptyBridgeIsNotRemoteControl() {
-        #expect(ClaudeActivity(status: "idle", bridgeSessionId: "") == .idle)
+        #expect(AgentActivity(status: "idle", bridgeSessionId: "") == .idle)
     }
 }
