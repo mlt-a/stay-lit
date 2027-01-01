@@ -9,9 +9,9 @@ Under the hood it toggles `pmset -a disablesleep`. That needs root, so Stay Lit 
 ## Features
 
 - **One switch.** Blocks or allows sleep. "Close me. I stay lit." or "Close me and I sleep."
-- **Agent lights.** One light per Claude Code session: green while it works, amber while it waits for you. A warning shows if agents are working and the lid would put them to sleep.
+- **Agent lights.** One light per Claude Code session: green while it works, amber while it waits for you. Agents running in T3 Code that are none of these sessions share one green light. A warning shows if agents are working and the lid would put them to sleep.
 - **Lock on close.** Closing the lid while sleep is blocked locks the session. The Mac keeps running behind the lock screen.
-- **Sleep when agents are done** (off by default). Once every Claude Code session is idle and the lid is closed, the Mac goes to sleep after the delay you choose (1 min, 30 min, 1 h, 2 h or 4 h, 1 min by default), counted from the end of the last session's work. If a session waits for your answer, the delay is at least 10 minutes.
+- **Sleep when agents are done** (off by default). Once every Claude Code session is idle, no agent runs in T3 Code and the lid is closed, the Mac goes to sleep after the delay you choose (1 min, 30 min, 1 h, 2 h or 4 h, 1 min by default), counted from the end of the last session's work. If a session waits for your answer, the delay is at least 10 minutes.
 - **Timer.** Never (by default), 30 min, 1 h, 2 h, 4 h or 8 h.
 - **Back on after sleep.** When Stay Lit allowed sleep by itself (agents done, timer, battery, heat) and the Mac slept, it turns back on when you unlock the Mac. Low battery or heat: it waits until you plug in or the Mac cools down. Turning the switch off cancels it. After a low battery, plugging in turns it back on even if the Mac never slept.
 - **Guards.** Sleep comes back when the battery drops to the level you choose (5, 10, 15 or 20%, 20% by default) or when the Mac gets too hot. Both are on by default.
@@ -19,6 +19,8 @@ Under the hood it toggles `pmset -a disablesleep`. That needs root, so Stay Lit 
 - **Launch at login.**
 
 The Claude Code integration reads the session files in `~/.claude/sessions`, which Claude Code does not document. It may break with a future version.
+
+The T3 Code integration relies on its option "Keep awake while agents work" (on by default): Stay Lit sees that T3 Code asks macOS to stay awake, which covers an agent that works or waits for you. It reads the server process ID in `~/.t3/userdata/server-runtime.json`. T3 Code documents neither, so this may break with a future version.
 
 ## Install
 
