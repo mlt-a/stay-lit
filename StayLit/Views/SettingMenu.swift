@@ -23,7 +23,9 @@ struct SettingMenu<Value: Hashable, Options: View>: View {
         .labelsHidden()
         .pickerStyle(.menu)
         .controlSize(.small)
-        .fixedSize()
+        // One width for every menu, whatever its value: they line up from row to row.
+        .buttonSizing(.flexible)
+        .frame(width: 76)
         .disabled(isDisabled)
         .accessibilityIdentifier(identifier)
     }

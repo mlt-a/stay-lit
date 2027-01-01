@@ -55,4 +55,35 @@ nonisolated final class StayLitUITests: XCTestCase {
             XCTAssertTrue(element.waitForExistence(timeout: 5), "missing \(identifier)")
         }
     }
+
+    /// The menus set their value a moment after the click: it must stay, not fall back.
+    @MainActor
+    func testTheDurationMenuKeepsTheChoice() {
+        continueAfterFailure = false
+        let app = launchDemo("lit", appearance: "light")
+        defer { app.terminate() }
+        let menu = app.popUpButtons["durationPicker"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.click()
+        app.menuItems["8 hours"].click()
+        let chosen = expectation(for: NSPredicate(format: "value == %@", "8 hours"), evaluatedWith: menu)
+        wait(for: [chosen], timeout: 5)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(menu.value as? String, "8 hours")
+    }
+
+    /// The menus share one column, and so do the switches.
+    @MainActor
+    func testTheMenusLineUp() {
+        continueAfterFailure = false
+        let app = launchDemo("litAgents", appearance: "light")
+        defer { app.terminate() }
+        let agents = app.popUpButtons["agentsDoneDelayPicker"]
+        XCTAssertTrue(agents.waitForExistence(timeout: 10))
+        for identifier in ["durationPicker", "batteryThresholdPicker"] {
+            let menu = app.popUpButtons[identifier]
+            XCTAssertEqual(menu.frame.minX, agents.frame.minX, accuracy: 0.5, identifier)
+            XCTAssertEqual(menu.frame.maxX, agents.frame.maxX, accuracy: 0.5, identifier)
+        }
+    }
 }
