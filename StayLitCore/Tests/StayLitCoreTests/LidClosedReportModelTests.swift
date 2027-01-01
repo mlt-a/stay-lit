@@ -7,16 +7,16 @@ import Testing
 @MainActor
 private struct Rig {
     let system = FakeSystem(sleepDisabled: true, authorized: true)
-    let claude: FakeClaudeSessionReader
+    let agents: FakeAgentSessionReader
     let lid: FakeLidReader
     let sleeper = FakeSystemSleeper()
     let time = ManualTimeSource()
     let model: AppModel
 
-    init(lidClosed: Bool = true, claude: ClaudeActivity = .idle) {
-        self.claude = FakeClaudeSessionReader(claude)
+    init(lidClosed: Bool = true, agents: AgentActivity = .idle) {
+        self.agents = FakeAgentSessionReader(agents)
         lid = FakeLidReader(isClosed: lidClosed)
-        model = makeModel(system, claudeSessions: self.claude, lid: lid, systemSleeper: sleeper, time: time)
+        model = makeModel(system, agentSessions: self.agents, lid: lid, systemSleeper: sleeper, time: time)
     }
 
     /// Lets time pass, then reads again.
@@ -76,18 +76,18 @@ struct LidClosedReportModelTests {
         #expect(rig.model.lastAutomaticRestore == .timer)
     }
 
-    @Test func theClaudeGuardReportsTheRun() async {
-        let rig = Rig(claude: .working)
+    @Test func theAgentsGuardReportsTheRun() async {
+        let rig = Rig(agents: .working)
         await rig.model.startAndAwaitFirstReading()
         await rig.refresh(after: 30)
-        rig.claude.value = .idle
+        rig.agents.value = .idle
         await rig.model.refresh()
 
         await rig.refresh(after: 60)
 
         #expect(!rig.model.isSleepDisabled)
         #expect(rig.sleeper.sleepNowCount == 1)
-        #expect(rig.model.lastLidClosedReport == LidClosedReport(duration: .seconds(90), end: .restored(.claudeFinished)))
+        #expect(rig.model.lastLidClosedReport == LidClosedReport(duration: .seconds(90), end: .restored(.agentsFinished)))
     }
 
     @Test func openingTheLidWithSleepStillBlockedReportsTheWholeTime() async {

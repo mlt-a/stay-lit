@@ -8,7 +8,7 @@ struct LidSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            LidEdge(lights: LidLight.row(for: model.claudeSessions), isLit: isLit)
+            LidEdge(lights: LidLight.row(for: model.agentSessions), isLit: isLit)
             // Until the first check ends, the switch is shown disabled rather than the panel,
             // so the window does not flash the wrong one.
             switch model.authorization {
@@ -32,7 +32,7 @@ struct LidSection: View {
                         )
                     }
                     GuardBlockLine(sleepControl: model.sleepControl)
-                    AgentsLine(summary: model.claudeSessions.summary(isSleepBlocked: model.isSleepDisabled))
+                    AgentsLine(summary: model.agentSessions.summary(isSleepBlocked: model.isSleepDisabled))
                     if model.isSleepDisabled {
                         SleepDetail(restoreDeadline: model.restoreDeadline, countdownOnClose: model.countdownOnClose)
                     }
@@ -92,9 +92,9 @@ private struct GuardBlockLine: View {
     }
 }
 
-/// What the Claude Code sessions do: words and colors for the summary the core decides.
+/// What the agent sessions do: words and colors for the summary the core decides.
 private struct AgentsLine: View {
-    let summary: ClaudeSessionSummary
+    let summary: AgentSessionSummary
 
     var body: some View {
         Group {

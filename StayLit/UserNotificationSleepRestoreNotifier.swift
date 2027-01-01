@@ -24,9 +24,9 @@ nonisolated struct UserNotificationSleepRestoreNotifier: SleepRestoreNotifying {
         case .highTemperature:
             identifier = "high-temperature"
             body = "The Mac is too hot, so Stay Lit allowed sleep again."
-        case .claudeFinished:
+        case .agentsFinished:
             identifier = "claude-finished"
-            body = "Claude Code has finished, so Stay Lit allowed sleep again."
+            body = "Your agents have finished, so Stay Lit allowed sleep again."
         }
         Task {
             guard await Self.isAllowedToNotify() else { return }

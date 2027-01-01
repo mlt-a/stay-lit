@@ -40,7 +40,7 @@ private extension LidClosedReport.End {
         case .restored(.timer): "Stopped: the timer ended"
         case .restored(.lowBattery(let percent)): "Stopped: battery low (\(percent)%)"
         case .restored(.highTemperature): "Stopped: I got too hot"
-        case .restored(.claudeFinished): "Stopped: Claude Code finished"
+        case .restored(.agentsFinished): "Stopped: agents finished"
         case .lidOpened: "Still lit when you opened me"
         case .sleepAllowedElsewhere: "Stopped: sleep allowed outside Stay Lit"
         case .macSlept: "Stopped: I went to sleep anyway"

@@ -50,7 +50,7 @@ struct ClaudeSessionDirectoryReaderTests {
         let folder = try SessionsFolder()
         try folder.session(pid: 100, status: "idle", bridge: "session_01abc")
 
-        #expect(await folder.reader(alive: [100]).sessions() == ClaudeSessionCounts(working: 1))
+        #expect(await folder.reader(alive: [100]).sessions() == AgentSessionCounts(working: 1))
     }
 
     @Test func aNullOrUnexpectedBridgeIsIgnored() async throws {
@@ -130,7 +130,7 @@ struct ClaudeSessionDirectoryReaderTests {
 
         let counts = await folder.reader(alive: [100, 101, 102, 103, 104]).sessions()
 
-        #expect(counts == ClaudeSessionCounts(working: 2, waiting: 1))
+        #expect(counts == AgentSessionCounts(working: 2, waiting: 1))
     }
 
     @Test func aMissingOrEmptyFolderHasNoSession() async throws {

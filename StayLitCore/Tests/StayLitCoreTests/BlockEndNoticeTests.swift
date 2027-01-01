@@ -10,7 +10,7 @@ struct BlockEndNoticeTests {
         #expect(BlockEndNotice(report: nil, restore: nil) == nil)
     }
 
-    @Test(arguments: [RestoreReason.lowBattery(percent: 18), .highTemperature, .claudeFinished])
+    @Test(arguments: [RestoreReason.lowBattery(percent: 18), .highTemperature, .agentsFinished])
     func anAutomaticRestoreHasItsNotice(reason: RestoreReason) {
         let notice = BlockEndNotice(report: nil, restore: reason)
 
@@ -22,7 +22,7 @@ struct BlockEndNoticeTests {
         #expect(BlockEndNotice(report: nil, restore: .timer) == nil)
     }
 
-    @Test(arguments: [RestoreReason.timer, .lowBattery(percent: 18), .highTemperature, .claudeFinished])
+    @Test(arguments: [RestoreReason.timer, .lowBattery(percent: 18), .highTemperature, .agentsFinished])
     func theReportWinsOverTheRestoreNotice(reason: RestoreReason) {
         let report = Self.report(.restored(reason))
         let notice = BlockEndNotice(report: report, restore: reason)
@@ -42,7 +42,7 @@ struct BlockEndNoticeTests {
 
     @Test(arguments: [
         (LidClosedReport.End.restored(.timer), true),
-        (.restored(.claudeFinished), true),
+        (.restored(.agentsFinished), true),
         (.lidOpened, true),
         (.restored(.lowBattery(percent: 18)), false),
         (.restored(.highTemperature), false),
@@ -61,12 +61,12 @@ struct BlockEndNoticeTests {
         #expect(report.interruptingGuard == .lowBattery)
     }
 
-    @Test(arguments: [LidClosedReport.End.restored(.timer), .restored(.claudeFinished), .lidOpened, .macSlept])
+    @Test(arguments: [LidClosedReport.End.restored(.timer), .restored(.agentsFinished), .lidOpened, .macSlept])
     func noGuardIsNamedWhenNoneCutTheBlockShort(end: LidClosedReport.End) {
         #expect(BlockEndNotice.lidClosedReport(Self.report(end)).interruptingGuard == nil)
     }
 
     @Test func aRestoreWithoutReportEndsAsThatRestore() {
-        #expect(BlockEndNotice.automaticRestore(.claudeFinished).end == .restored(.claudeFinished))
+        #expect(BlockEndNotice.automaticRestore(.agentsFinished).end == .restored(.agentsFinished))
     }
 }

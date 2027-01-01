@@ -20,7 +20,7 @@ func letQueuedWorkRun() async {
 
 extension AppModel {
     /// Starts watching and waits for the first reading to end. The authorization is set before
-    /// the Claude sessions are read, so waiting for it is not enough: `refresh()` is queued behind
+    /// the agent sessions are read, so waiting for it is not enough: `refresh()` is queued behind
     /// the first reading and returns once it has ended.
     func startAndAwaitFirstReading() async {
         startMonitoring()

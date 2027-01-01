@@ -11,7 +11,7 @@ public struct LidClosedReport: Sendable, Equatable {
         /// The run ended as the user planned it, not because the Mac was at risk or slept anyway.
         public var endedAsPlanned: Bool {
             switch self {
-            case .restored(.timer), .restored(.claudeFinished), .lidOpened: true
+            case .restored(.timer), .restored(.agentsFinished), .lidOpened: true
             case .restored(.lowBattery), .restored(.highTemperature), .sleepAllowedElsewhere, .macSlept: false
             }
         }

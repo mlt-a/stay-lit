@@ -1,18 +1,18 @@
-/// How many Claude Code sessions work and wait, one count per session. Idle sessions are not
+/// How many agent sessions work and wait, one count per session. Idle sessions are not
 /// counted: nothing reads them.
-public struct ClaudeSessionCounts: Sendable, Equatable {
+public struct AgentSessionCounts: Sendable, Equatable {
     public var working: Int
     public var waiting: Int
 
     /// No session.
-    public static let none = ClaudeSessionCounts()
+    public static let none = AgentSessionCounts()
 
     public init(working: Int = 0, waiting: Int = 0) {
         self.working = working
         self.waiting = waiting
     }
 
-    public init(_ activities: some Sequence<ClaudeActivity>) {
+    public init(_ activities: some Sequence<AgentActivity>) {
         self.init()
         for activity in activities {
             switch activity {
@@ -24,13 +24,13 @@ public struct ClaudeSessionCounts: Sendable, Equatable {
     }
 
     /// The most active state wins: `working`, then `waiting`, then `idle`. No session is `idle`.
-    public var activity: ClaudeActivity {
+    public var activity: AgentActivity {
         if working > 0 { .working } else if waiting > 0 { .waiting } else { .idle }
     }
 
     /// What the window says about the sessions. Working sessions are a warning while the Mac
     /// would sleep: closing the lid now pauses them.
-    public func summary(isSleepBlocked: Bool) -> ClaudeSessionSummary {
+    public func summary(isSleepBlocked: Bool) -> AgentSessionSummary {
         if working == 0 {
             .noneWorking(waiting: waiting)
         } else if isSleepBlocked {
@@ -41,8 +41,8 @@ public struct ClaudeSessionCounts: Sendable, Equatable {
     }
 }
 
-/// The line about the Claude Code sessions, without its words or colors.
-public enum ClaudeSessionSummary: Sendable, Equatable {
+/// The line about the agent sessions, without its words or colors.
+public enum AgentSessionSummary: Sendable, Equatable {
     /// No session works. Some may wait.
     case noneWorking(waiting: Int)
     /// Sessions work and sleep is blocked: the Mac stays awake for them.

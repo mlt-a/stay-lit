@@ -15,8 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let batteryThresholdKey = "batteryThreshold"
     /// Where the "Temperature guard" setting lives between launches. Missing means on.
     private static let temperatureGuardKey = "temperatureGuardEnabled"
-    /// Where the "Claude guard" setting lives between launches. Missing means off: it puts the Mac to sleep.
-    private static let claudeGuardKey = "claudeGuardEnabled"
+    /// Where the agents guard setting lives between launches. The key keeps its first name, so a saved choice still counts. Missing means off: it puts the Mac to sleep.
+    private static let agentsGuardKey = "claudeGuardEnabled"
     /// Where the chosen block duration lives between launches, as its raw value. Missing or unknown means until turned off.
     private static let blockDurationKey = "blockDuration"
 
@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             powerMonitor: IOKitPowerMonitor(),
             thermalMonitor: ProcessInfoThermalMonitor(),
             sessionMonitor: WorkspaceSessionMonitor(),
-            claudeSessions: ClaudeSessionDirectoryReader(),
+            agentSessions: ClaudeSessionDirectoryReader(),
             lid: IOKitLidReader(),
             systemSleeper: PmsetSystemSleeper(),
             screenLocker: LoginFrameworkScreenLocker(),
@@ -75,9 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 UserDefaults.standard.set(enabled, forKey: Self.temperatureGuardKey)
                 if enabled { notifier.requestPermission() }
             },
-            isClaudeGuardEnabled: UserDefaults.standard.object(forKey: Self.claudeGuardKey) as? Bool ?? false,
-            onClaudeGuardChange: { enabled in
-                UserDefaults.standard.set(enabled, forKey: Self.claudeGuardKey)
+            isAgentsGuardEnabled: UserDefaults.standard.object(forKey: Self.agentsGuardKey) as? Bool ?? false,
+            onAgentsGuardChange: { enabled in
+                UserDefaults.standard.set(enabled, forKey: Self.agentsGuardKey)
                 if enabled { notifier.requestPermission() }
             },
             blockDuration: UserDefaults.standard.string(forKey: Self.blockDurationKey)

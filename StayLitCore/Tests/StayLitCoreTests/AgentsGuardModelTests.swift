@@ -2,12 +2,12 @@ import Foundation
 import Testing
 @testable import StayLitCore
 
-/// A model with a pretend Mac whose sleep is blocked, a pretend Claude Code, a lid, a double for
+/// A model with a pretend Mac whose sleep is blocked, a pretend agent, a lid, a double for
 /// putting the Mac to sleep and a clock the test moves by hand.
 @MainActor
 private struct Rig {
     let system: FakeSystem
-    let claude: FakeClaudeSessionReader
+    let agents: FakeAgentSessionReader
     let lid: FakeLidReader
     let sleeper: FakeSystemSleeper
     let notifier = FakeSleepRestoreNotifier()
@@ -16,31 +16,31 @@ private struct Rig {
 
     init(
         sleepDisabled: Bool = true,
-        claude: ClaudeActivity = .working,
+        agents: AgentActivity = .working,
         lidClosed: Bool = true,
         sleeper: FakeSystemSleeper = FakeSystemSleeper(),
         guardEnabled: Bool = true,
         onGuardChange: @escaping @MainActor (Bool) -> Void = { _ in }
     ) {
         system = FakeSystem(sleepDisabled: sleepDisabled, authorized: true)
-        self.claude = FakeClaudeSessionReader(claude)
+        self.agents = FakeAgentSessionReader(agents)
         lid = FakeLidReader(isClosed: lidClosed)
         self.sleeper = sleeper
         model = makeModel(
             system,
-            claudeSessions: self.claude,
+            agentSessions: self.agents,
             lid: lid,
             systemSleeper: sleeper,
             notifier: notifier,
-            claudeGuardEnabled: guardEnabled,
-            onClaudeGuardChange: onGuardChange,
+            agentsGuardEnabled: guardEnabled,
+            onAgentsGuardChange: onGuardChange,
             time: time
         )
     }
 
-    /// Claude stops working at the current time, as the next refresh sees it.
-    func claudeStops(_ activity: ClaudeActivity = .idle) async {
-        claude.value = activity
+    /// Agents stop working at the current time, as the next refresh sees it.
+    func agentsStop(_ activity: AgentActivity = .idle) async {
+        agents.value = activity
         await model.refresh()
     }
 
@@ -62,21 +62,21 @@ private struct Rig {
 }
 
 @MainActor
-struct ClaudeGuardModelTests {
+struct AgentsGuardModelTests {
     // MARK: Firing
 
     @Test func aMinuteWithoutWorkAndTheLidClosedAllowsSleepAndSleepsTheMac() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
 
         await rig.refresh(after: 60)
 
         #expect(!rig.model.isSleepDisabled)
         #expect(!rig.system.withState(\.isSleepDisabled))
         #expect(rig.system.withState(\.writes) == 1)
-        #expect(rig.notifier.notifications == [.claudeFinished])
-        #expect(rig.model.lastAutomaticRestore == .claudeFinished)
+        #expect(rig.notifier.notifications == [.agentsFinished])
+        #expect(rig.model.lastAutomaticRestore == .agentsFinished)
         #expect(rig.sleeper.sleepNowCount == 1)
         #expect(rig.model.error == nil)
     }
@@ -84,7 +84,7 @@ struct ClaudeGuardModelTests {
     @Test func itWaitsTheFullMinute() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
 
         await rig.refresh(after: 59)
 
@@ -94,7 +94,7 @@ struct ClaudeGuardModelTests {
     @Test func thePeriodicRefreshActsToo() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
         rig.time.advance(by: .seconds(60))
 
         await rig.model.refreshPeriodically()
@@ -106,14 +106,14 @@ struct ClaudeGuardModelTests {
     @Test func aSessionWaitingForAnAnswerGetsTenMinutes() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops(.waiting)
+        await rig.agentsStop(.waiting)
 
         await rig.refresh(after: 599)
         rig.expectQuiet()
 
         await rig.refresh(after: 1)
         #expect(!rig.model.isSleepDisabled)
-        #expect(rig.model.lastAutomaticRestore == .claudeFinished)
+        #expect(rig.model.lastAutomaticRestore == .agentsFinished)
         #expect(rig.sleeper.sleepNowCount == 1)
     }
 
@@ -122,7 +122,7 @@ struct ClaudeGuardModelTests {
     @Test func anOpenLidDoesNothingUntilItCloses() async {
         let rig = Rig(lidClosed: false)
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
 
         await rig.refresh(after: 120)
         rig.expectQuiet()
@@ -131,12 +131,12 @@ struct ClaudeGuardModelTests {
         await rig.model.refresh()
 
         #expect(!rig.model.isSleepDisabled)
-        #expect(rig.notifier.notifications == [.claudeFinished])
+        #expect(rig.notifier.notifications == [.agentsFinished])
         #expect(rig.sleeper.sleepNowCount == 1)
     }
 
     @Test func withoutSeeingWorkNothingHappens() async {
-        let rig = Rig(claude: .idle)
+        let rig = Rig(agents: .idle)
         await rig.model.startAndAwaitFirstReading()
 
         await rig.refresh(after: 3600)
@@ -147,14 +147,14 @@ struct ClaudeGuardModelTests {
     @Test func aDisabledGuardDoesNothing() async {
         let rig = Rig(guardEnabled: false)
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
 
         await rig.refresh(after: 3600)
 
         rig.expectQuiet()
     }
 
-    @Test func claudeStillWorkingKeepsTheMacAwake() async {
+    @Test func agentsStillWorkingKeepsTheMacAwake() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
 
@@ -163,15 +163,15 @@ struct ClaudeGuardModelTests {
         rig.expectQuiet()
     }
 
-    @Test func claudeWorkingAgainStartsTheMinuteOver() async {
+    @Test func agentsWorkingAgainStartsTheMinuteOver() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
         await rig.refresh(after: 30)
 
-        rig.claude.value = .working
+        rig.agents.value = .working
         await rig.refresh(after: 10)
-        await rig.claudeStops()
+        await rig.agentsStop()
         await rig.refresh(after: 59)
 
         rig.expectQuiet()
@@ -180,7 +180,7 @@ struct ClaudeGuardModelTests {
     @Test func nothingHappensWhileSleepIsAllowed() async {
         let rig = Rig(sleepDisabled: false)
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
 
         await rig.refresh(after: 3600)
 
@@ -194,7 +194,7 @@ struct ClaudeGuardModelTests {
     @Test func aFailedWriteDoesNotPutTheMacToSleepAndIsNotRetried() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
         let failure = SleepControlError.commandFailed(command: "pmset", exitCode: 2, message: "boom")
         rig.system.withState { $0.writeFailure = failure }
 
@@ -218,13 +218,13 @@ struct ClaudeGuardModelTests {
         let failure = SleepControlError.commandFailed(command: "pmset sleepnow", exitCode: 1, message: "nope")
         let rig = Rig(sleeper: FakeSystemSleeper(error: failure))
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
 
         await rig.refresh(after: 60)
 
         #expect(!rig.model.isSleepDisabled)
-        #expect(rig.model.lastAutomaticRestore == .claudeFinished)
-        #expect(rig.notifier.notifications == [.claudeFinished])
+        #expect(rig.model.lastAutomaticRestore == .agentsFinished)
+        #expect(rig.notifier.notifications == [.agentsFinished])
         #expect(rig.sleeper.sleepNowCount == 1)
         #expect(rig.model.error == .sleepNowFailed(cause: .sleepControl(failure)))
 
@@ -236,10 +236,10 @@ struct ClaudeGuardModelTests {
 
     // MARK: Starting over
 
-    @Test func aNewBlockNeedsToSeeClaudeWorkAgain() async {
+    @Test func aNewBlockNeedsToSeeAgentsWorkAgain() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
         await rig.refresh(after: 60)
         #expect(rig.sleeper.sleepNowCount == 1)
 
@@ -249,9 +249,9 @@ struct ClaudeGuardModelTests {
         #expect(rig.model.isSleepDisabled)
         #expect(rig.sleeper.sleepNowCount == 1)
 
-        rig.claude.value = .working
+        rig.agents.value = .working
         await rig.model.refresh()
-        await rig.claudeStops()
+        await rig.agentsStop()
         await rig.refresh(after: 60)
 
         #expect(!rig.model.isSleepDisabled)
@@ -261,9 +261,9 @@ struct ClaudeGuardModelTests {
     @Test func turningTheGuardOffAndOnStartsUnarmed() async {
         let rig = Rig()
         await rig.model.startAndAwaitFirstReading()
-        await rig.model.setClaudeGuardEnabled(false)
-        await rig.model.setClaudeGuardEnabled(true)
-        await rig.claudeStops()
+        await rig.model.setAgentsGuardEnabled(false)
+        await rig.model.setAgentsGuardEnabled(true)
+        await rig.agentsStop()
 
         await rig.refresh(after: 3600)
 
@@ -275,24 +275,24 @@ struct ClaudeGuardModelTests {
     @Test func theSettingIsHandedOverOnlyWhenItChanges() async {
         let changes = Changes()
         let rig = Rig(guardEnabled: false) { changes.values.append($0) }
-        #expect(!rig.model.isClaudeGuardEnabled)
+        #expect(!rig.model.isAgentsGuardEnabled)
 
-        await rig.model.setClaudeGuardEnabled(false)
-        await rig.model.setClaudeGuardEnabled(true)
-        await rig.model.setClaudeGuardEnabled(true)
-        await rig.model.setClaudeGuardEnabled(false)
+        await rig.model.setAgentsGuardEnabled(false)
+        await rig.model.setAgentsGuardEnabled(true)
+        await rig.model.setAgentsGuardEnabled(true)
+        await rig.model.setAgentsGuardEnabled(false)
 
         #expect(changes.values == [true, false])
-        #expect(!rig.model.isClaudeGuardEnabled)
+        #expect(!rig.model.isAgentsGuardEnabled)
     }
 
     @Test func turningTheGuardOnActsOnNothingAtOnce() async {
         let rig = Rig(guardEnabled: false)
         await rig.model.startAndAwaitFirstReading()
-        await rig.claudeStops()
+        await rig.agentsStop()
         await rig.refresh(after: 3600)
 
-        await rig.model.setClaudeGuardEnabled(true)
+        await rig.model.setAgentsGuardEnabled(true)
         await letQueuedWorkRun()
 
         rig.expectQuiet()

@@ -10,12 +10,12 @@ struct SleepConditionsSection: View {
             Text("Let me sleep when")
                 .sectionHeaderStyle()
             GuardRow(
-                condition: .claudeFinished,
-                identifier: "claudeGuard",
+                condition: .agentsFinished,
+                identifier: "agentsGuard",
                 reported: reported,
-                isOn: model.isClaudeGuardEnabled,
+                isOn: model.isAgentsGuardEnabled,
                 isDisabled: model.isBusy,
-                set: model.setClaudeGuardEnabled
+                set: model.setAgentsGuardEnabled
             )
             SettingRow(symbol: RestoreReason.Kind.timer.symbol, title: Text(RestoreReason.Kind.timer.settingTitle)) {
                 DurationPicker(model: model)
@@ -56,7 +56,7 @@ extension RestoreReason.Kind {
     /// The title of the condition's row, also quoted by the message under the main switch.
     var settingTitle: String {
         switch self {
-        case .claudeFinished: "Claude Code is done"
+        case .agentsFinished: "Agents are done"
         case .timer: "Time is up"
         case .lowBattery: "Battery is low"
         case .highTemperature: "I get too hot"

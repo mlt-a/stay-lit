@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import StayLitCore
 
-struct ClaudeGuardTrackerTests {
+struct AgentsGuardTrackerTests {
     private let start = Date(timeIntervalSince1970: 1_000_000)
 
     private func at(_ seconds: TimeInterval) -> Date {
@@ -10,18 +10,18 @@ struct ClaudeGuardTrackerTests {
     }
 
     @Test func isNotDueBeforeAnyRecord() {
-        #expect(!ClaudeGuardTracker().isDue(at: at(10_000)))
+        #expect(!AgentsGuardTracker().isDue(at: at(10_000)))
     }
 
     @Test func isNotArmedWithoutWorkSeen() {
-        var tracker = ClaudeGuardTracker()
+        var tracker = AgentsGuardTracker()
         tracker.record(.idle, at: at(0))
 
         #expect(!tracker.isDue(at: at(10_000)))
     }
 
     @Test func isNotDueWhileWorking() {
-        var tracker = ClaudeGuardTracker()
+        var tracker = AgentsGuardTracker()
         tracker.record(.working, at: at(0))
         tracker.record(.working, at: at(10_000))
 
@@ -29,7 +29,7 @@ struct ClaudeGuardTrackerTests {
     }
 
     @Test func isDueAfterOneMinuteIdle() {
-        var tracker = ClaudeGuardTracker()
+        var tracker = AgentsGuardTracker()
         tracker.record(.working, at: at(0))
         tracker.record(.idle, at: at(10))
 
@@ -38,7 +38,7 @@ struct ClaudeGuardTrackerTests {
     }
 
     @Test func waitsTenMinutesWhenASessionIsWaiting() {
-        var tracker = ClaudeGuardTracker()
+        var tracker = AgentsGuardTracker()
         tracker.record(.working, at: at(0))
         tracker.record(.waiting, at: at(10))
 
@@ -47,7 +47,7 @@ struct ClaudeGuardTrackerTests {
     }
 
     @Test func aWaitingSessionThatEndsCountsFromTheLastWork() {
-        var tracker = ClaudeGuardTracker()
+        var tracker = AgentsGuardTracker()
         tracker.record(.working, at: at(0))
         tracker.record(.waiting, at: at(10))
         tracker.record(.idle, at: at(300))
@@ -56,7 +56,7 @@ struct ClaudeGuardTrackerTests {
     }
 
     @Test func workResumingRestartsTheCount() {
-        var tracker = ClaudeGuardTracker()
+        var tracker = AgentsGuardTracker()
         tracker.record(.working, at: at(0))
         tracker.record(.idle, at: at(10))
         tracker.record(.working, at: at(50))
@@ -67,7 +67,7 @@ struct ClaudeGuardTrackerTests {
     }
 
     @Test func resetDisarmsTheTracker() {
-        var tracker = ClaudeGuardTracker()
+        var tracker = AgentsGuardTracker()
         tracker.record(.working, at: at(0))
         tracker.record(.idle, at: at(10))
         tracker.reset()

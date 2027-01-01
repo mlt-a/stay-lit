@@ -6,8 +6,8 @@ public enum RestoreReason: Sendable, Equatable {
     case lowBattery(percent: Int)
     /// The temperature guard acted: the thermal state reached `.serious` or more.
     case highTemperature
-    /// The Claude guard acted: no Claude Code session works any more and the lid is closed.
-    case claudeFinished
+    /// The agents guard acted: no agent session works any more and the lid is closed.
+    case agentsFinished
 }
 
 extension RestoreReason {
@@ -16,7 +16,7 @@ extension RestoreReason {
         case timer
         case lowBattery
         case highTemperature
-        case claudeFinished
+        case agentsFinished
 
         /// The SF Symbol of the condition, shared by its setting row and its notices.
         public var symbol: String {
@@ -24,7 +24,7 @@ extension RestoreReason {
             case .timer: "timer"
             case .lowBattery: "battery.25percent"
             case .highTemperature: "thermometer.high"
-            case .claudeFinished: "terminal"
+            case .agentsFinished: "terminal"
             }
         }
     }
@@ -34,12 +34,12 @@ extension RestoreReason {
         case .timer: .timer
         case .lowBattery: .lowBattery
         case .highTemperature: .highTemperature
-        case .claudeFinished: .claudeFinished
+        case .agentsFinished: .agentsFinished
         }
     }
 
     /// The Mac is put to sleep right after sleep is allowed: the user closed the lid and left.
     var followsWithSystemSleep: Bool {
-        self == .claudeFinished
+        self == .agentsFinished
     }
 }

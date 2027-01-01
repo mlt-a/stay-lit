@@ -2,14 +2,14 @@ import Foundation
 import Testing
 @testable import StayLitCore
 
-/// A model with a pretend Mac, battery, thermal state, Claude Code, lid and session,
+/// A model with a pretend Mac, battery, thermal state, agents, lid and session,
 /// sleep chosen for an hour, and a clock the test moves by hand.
 @MainActor
 private struct Rig {
     let system = FakeSystem(authorized: true)
     let power = FakePowerMonitor(.onBattery(50))
     let thermal = FakeThermalMonitor(.nominal)
-    let claude = FakeClaudeSessionReader(.working)
+    let agents = FakeAgentSessionReader(.working)
     let lid = FakeLidReader(isClosed: true)
     let sleeper = FakeSystemSleeper()
     let session = FakeSessionMonitor()
@@ -19,7 +19,7 @@ private struct Rig {
 
     init() {
         model = makeModel(
-            system, power: power, thermal: thermal, session: session, claudeSessions: claude, lid: lid,
+            system, power: power, thermal: thermal, session: session, agentSessions: agents, lid: lid,
             systemSleeper: sleeper, blockDuration: .oneHour, time: time
         )
     }
@@ -41,8 +41,8 @@ private struct Rig {
             power.send(.onBattery(19))
         case .highTemperature:
             thermal.send(.serious)
-        case .claudeFinished:
-            claude.value = .idle
+        case .agentsFinished:
+            agents.value = .idle
             await model.refresh()
             time.advance(by: .seconds(60))
             await model.refresh()
@@ -99,7 +99,7 @@ private enum Reason: CaseIterable {
     case timer
     case lowBattery
     case highTemperature
-    case claudeFinished
+    case agentsFinished
 }
 
 /// How the user takes over after an automatic restore.
@@ -129,7 +129,7 @@ struct SessionResumeTests {
         switch reason {
         case .lowBattery: rig.power.send(.onACPower(19))
         case .highTemperature: rig.thermal.send(.nominal)
-        case .timer, .claudeFinished: break
+        case .timer, .agentsFinished: break
         }
         await letQueuedWorkRun()
         rig.expectStillAllowed()
@@ -137,7 +137,7 @@ struct SessionResumeTests {
         await rig.resumeAndWaitForTheBlock()
 
         rig.expectBlockedAgain()
-        #expect(rig.sleeper.sleepNowCount == (reason == .claudeFinished ? 1 : 0))
+        #expect(rig.sleeper.sleepNowCount == (reason == .agentsFinished ? 1 : 0))
     }
 
     @Test func theUserBackWithoutAnAutomaticRestoreChangesNothing() async {

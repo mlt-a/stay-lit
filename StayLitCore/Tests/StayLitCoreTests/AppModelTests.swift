@@ -614,35 +614,35 @@ struct AppModelTests {
     }
 }
 
-// MARK: Claude sessions
+// MARK: Agent sessions
 
 @MainActor
-struct ClaudeSessionsModelTests {
+struct AgentSessionsModelTests {
     @Test func theCountsAreEmptyBeforeTheFirstReading() {
-        #expect(makeModel().claudeSessions == .none)
+        #expect(makeModel().agentSessions == .none)
     }
 
     @Test func refreshPublishesTheCountsWithSleepAllowedAndTheGuardOff() async {
-        let counts = ClaudeSessionCounts(working: 2, waiting: 1)
-        let claude = FakeClaudeSessionReader(counts: counts)
-        let model = makeModel(FakeSystem(sleepDisabled: false), claudeSessions: claude, claudeGuardEnabled: false)
+        let counts = AgentSessionCounts(working: 2, waiting: 1)
+        let agents = FakeAgentSessionReader(counts: counts)
+        let model = makeModel(FakeSystem(sleepDisabled: false), agentSessions: agents, agentsGuardEnabled: false)
 
         await model.refresh()
 
-        #expect(model.claudeSessions == counts)
+        #expect(model.agentSessions == counts)
 
-        claude.counts = ClaudeSessionCounts.none
+        agents.counts = AgentSessionCounts.none
         await model.refresh()
 
-        #expect(model.claudeSessions == ClaudeSessionCounts.none)
+        #expect(model.agentSessions == AgentSessionCounts.none)
     }
 
     @Test func aRefreshWithTheSameCountsDoesNotNotify() async {
-        let claude = FakeClaudeSessionReader(counts: ClaudeSessionCounts(working: 1))
-        let model = makeModel(FakeSystem(sleepDisabled: false), claudeSessions: claude)
+        let agents = FakeAgentSessionReader(counts: AgentSessionCounts(working: 1))
+        let model = makeModel(FakeSystem(sleepDisabled: false), agentSessions: agents)
         await model.refresh()
 
-        let changed = flagChanges { _ = model.claudeSessions }
+        let changed = flagChanges { _ = model.agentSessions }
         await model.refresh()
 
         #expect(!changed.isRaised)

@@ -144,7 +144,7 @@ private struct LightView: View {
     VStack(spacing: 16) {
         LidEdge(lights: [.steady], isLit: false)
         LidEdge(lights: [.steady], isLit: true)
-        LidEdge(lights: LidLight.row(for: ClaudeSessionCounts(working: 3, waiting: 1)), isLit: true)
+        LidEdge(lights: LidLight.row(for: AgentSessionCounts(working: 3, waiting: 1)), isLit: true)
     }
     .padding(16)
     .frame(width: 320)
