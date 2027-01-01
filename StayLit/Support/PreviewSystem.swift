@@ -77,6 +77,8 @@ final class DemoMac {
             onTemperatureGuardChange: { _ in },
             isAgentsGuardEnabled: state == .litAgents || state == .asleepAgents,
             onAgentsGuardChange: { _ in },
+            agentsDoneDelay: .standard,
+            onAgentsDoneDelayChange: { _ in },
             blockDuration: .untilTurnedOff,
             onBlockDurationChange: { _ in },
             timeSource: system

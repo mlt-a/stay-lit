@@ -46,7 +46,7 @@ nonisolated final class StayLitUITests: XCTestCase {
         XCTAssertTrue(app.windows["Stay Lit demo"].waitForExistence(timeout: 10))
         let identifiers = [
             "sleepStatusLabel", "sleepToggle", "agentsLabel", "sleepDetailLabel",
-            "agentsGuardToggle", "durationPicker", "batteryGuardToggle", "batteryThresholdPicker",
+            "agentsGuardToggle", "agentsDoneDelayPicker", "durationPicker", "batteryGuardToggle", "batteryThresholdPicker",
             "temperatureGuardToggle", "launchAtLoginToggle",
             "removeAuthorizationButton", "quitButton",
         ]

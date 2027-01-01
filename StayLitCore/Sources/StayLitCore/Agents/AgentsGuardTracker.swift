@@ -3,8 +3,6 @@ import Foundation
 /// The timing rule of the agents guard. The model feeds it the activity at every refresh and
 /// asks whether it is time to act.
 public struct AgentsGuardTracker: Sendable, Equatable {
-    /// No session works and none waits.
-    public static let idleDelay: TimeInterval = 60
     /// A session is blocked on a question: give the user time to answer.
     public static let waitingDelay: TimeInterval = 600
 
@@ -39,8 +37,9 @@ public struct AgentsGuardTracker: Sendable, Equatable {
         state = .unarmed
     }
 
-    public func isDue(at date: Date) -> Bool {
+    /// `delay` is the user's choice. A waiting session gets `waitingDelay` if that is longer.
+    public func isDue(at date: Date, delay: AgentsDoneDelay) -> Bool {
         guard case .stopped(let since, let waiting) = state else { return false }
-        return date.timeIntervalSince(since) >= (waiting ? Self.waitingDelay : Self.idleDelay)
+        return date.timeIntervalSince(since) >= (waiting ? max(Self.waitingDelay, delay.interval) : delay.interval)
     }
 }

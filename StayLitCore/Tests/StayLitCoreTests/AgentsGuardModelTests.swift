@@ -20,7 +20,9 @@ private struct Rig {
         lidClosed: Bool = true,
         sleeper: FakeSystemSleeper = FakeSystemSleeper(),
         guardEnabled: Bool = true,
-        onGuardChange: @escaping @MainActor (Bool) -> Void = { _ in }
+        onGuardChange: @escaping @MainActor (Bool) -> Void = { _ in },
+        delay: AgentsDoneDelay = .standard,
+        onDelayChange: @escaping @MainActor (AgentsDoneDelay) -> Void = { _ in }
     ) {
         system = FakeSystem(sleepDisabled: sleepDisabled, authorized: true)
         self.agents = FakeAgentSessionReader(agents)
@@ -34,6 +36,8 @@ private struct Rig {
             notifier: notifier,
             agentsGuardEnabled: guardEnabled,
             onAgentsGuardChange: onGuardChange,
+            agentsDoneDelay: delay,
+            onAgentsDoneDelayChange: onDelayChange,
             time: time
         )
     }
@@ -115,6 +119,49 @@ struct AgentsGuardModelTests {
         #expect(!rig.model.isSleepDisabled)
         #expect(rig.model.lastAutomaticRestore == .agentsFinished)
         #expect(rig.sleeper.sleepNowCount == 1)
+    }
+
+    // MARK: The delay
+
+    @Test func aLongDelayHasToElapseInFull() async {
+        let rig = Rig(delay: .twoHours)
+        await rig.model.startAndAwaitFirstReading()
+        await rig.agentsStop()
+
+        await rig.refresh(after: 7199)
+        rig.expectQuiet()
+
+        await rig.refresh(after: 1)
+        #expect(!rig.model.isSleepDisabled)
+        #expect(rig.sleeper.sleepNowCount == 1)
+    }
+
+    @Test func aDelayChangedDuringTheCountKeepsTheTimeAlreadyPassed() async {
+        let rig = Rig(delay: .twoHours)
+        await rig.model.startAndAwaitFirstReading()
+        await rig.agentsStop()
+        await rig.refresh(after: 3600)
+
+        await rig.model.setAgentsDoneDelay(.thirtyMinutes)
+        await rig.refresh(after: 0)
+
+        #expect(rig.model.agentsDoneDelay == .thirtyMinutes)
+        #expect(!rig.model.isSleepDisabled)
+        #expect(rig.sleeper.sleepNowCount == 1)
+    }
+
+    @Test func pickingTheSameDelayAgainChangesNothing() async {
+        var saved: [AgentsDoneDelay] = []
+        let rig = Rig(onDelayChange: { saved.append($0) })
+        await rig.model.startAndAwaitFirstReading()
+        await rig.agentsStop()
+        await rig.refresh(after: 60)
+        #expect(rig.model.lastAutomaticRestore == .agentsFinished)
+
+        await rig.model.setAgentsDoneDelay(.oneMinute)
+
+        #expect(saved.isEmpty)
+        #expect(rig.model.lastAutomaticRestore == .agentsFinished)
     }
 
     // MARK: Staying quiet
