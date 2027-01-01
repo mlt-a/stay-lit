@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             powerMonitor: IOKitPowerMonitor(),
             thermalMonitor: ProcessInfoThermalMonitor(),
             sessionMonitor: WorkspaceSessionMonitor(),
-            agentSessions: ClaudeSessionDirectoryReader(),
+            agentSessions: CombinedAgentSessionReader([ClaudeSessionDirectoryReader(), T3CodeReader()]),
             lid: IOKitLidReader(),
             systemSleeper: PmsetSystemSleeper(),
             screenLocker: LoginFrameworkScreenLocker(),

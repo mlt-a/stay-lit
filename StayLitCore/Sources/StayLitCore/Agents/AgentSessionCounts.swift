@@ -3,13 +3,16 @@
 public struct AgentSessionCounts: Sendable, Equatable {
     public var working: Int
     public var waiting: Int
+    /// A tool says an agent works or waits, without saying which session.
+    public var hasUnlistedWork: Bool
 
     /// No session.
     public static let none = AgentSessionCounts()
 
-    public init(working: Int = 0, waiting: Int = 0) {
+    public init(working: Int = 0, waiting: Int = 0, hasUnlistedWork: Bool = false) {
         self.working = working
         self.waiting = waiting
+        self.hasUnlistedWork = hasUnlistedWork
     }
 
     public init(_ activities: some Sequence<AgentActivity>) {
@@ -24,8 +27,9 @@ public struct AgentSessionCounts: Sendable, Equatable {
     }
 
     /// The most active state wins: `working`, then `waiting`, then `idle`. No session is `idle`.
+    /// Unlisted work counts as `working`.
     public var activity: AgentActivity {
-        if working > 0 { .working } else if waiting > 0 { .waiting } else { .idle }
+        if working > 0 || hasUnlistedWork { .working } else if waiting > 0 { .waiting } else { .idle }
     }
 
     /// What the window says about the sessions. Working sessions are a warning while the Mac
